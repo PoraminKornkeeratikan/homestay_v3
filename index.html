@@ -299,6 +299,18 @@
     </div>
   </div>
 
+  <dialog id="bookingConflictDialog" class="modal-card" aria-labelledby="bookingConflictTitle">
+    <h3 id="bookingConflictTitle">ห้องพักนี้ถูกจองแล้ว</h3>
+    <p>ขออภัย มีผู้จองห้องนี้ไปแล้วในช่วงวันที่เลือก กรุณาเปลี่ยนวันเข้าพักหรือติดต่อโฮมสเตย์</p>
+    <div id="bookingConflictContact" hidden>
+      <p>สแกน QR เพื่อติดต่อโฮมสเตย์ทาง LINE</p>
+      <img id="bookingConflictLineQr" alt="QR LINE สำหรับติดต่อโฮมสเตย์" width="180" />
+    </div>
+    <form method="dialog">
+      <button type="submit" class="ghost-btn" autofocus>กลับไปเลือกวัน</button>
+    </form>
+  </dialog>
+
   <div class="toast" id="toast"></div>
 
   <script src="app-config.js"></script>
