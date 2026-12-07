@@ -126,6 +126,9 @@ async function supabaseRequest(path, options = {}) {
   const data = text ? JSON.parse(text) : null;
 
   if (!response.ok) {
+    if (data?.code === "23P01" && path.split("?")[0] === "bookings") {
+      throw Object.assign(new Error("ที่พักนี้ถูกจองแล้วในช่วงวันที่เลือก"), { code: "BOOKING_CONFLICT" });
+    }
     const message = data?.message || data?.details || response.statusText || "Supabase request failed";
     throw new Error(message);
   }
@@ -237,6 +240,7 @@ function settingObjectFromRow(row = {}) {
   return normalizeSettings({
     siteName: { label: "ชื่อเว็บไซต์", value: row.site_name || DEFAULT_SETTINGS.siteName.value },
     logoUrl: { label: "โลโก้", value: row.logo_url || DEFAULT_SETTINGS.logoUrl.value },
+    lineQr: { value: row.line_qr_url || "" },
     mookata: { label: "หมูกระทะ", price: Number(row.mookata_price || 0) },
     extraBed: { label: "เตียงเสริม", price: Number(row.extra_bed_price || 0) },
     addons: {
@@ -267,6 +271,7 @@ function settingsRowFromObject(settings = {}, homestayId) {
     homestay_id: homestayId,
     site_name: settings.siteName?.value || DEFAULT_SETTINGS.siteName.value,
     logo_url: settings.logoUrl?.value || DEFAULT_SETTINGS.logoUrl.value,
+    ...(settings.lineQr?.value ? { line_qr_url: settings.lineQr.value } : {}),
     mookata_price: Number(settings.mookata?.price || 0),
     extra_bed_price: Number(settings.extraBed?.price || 0),
     extra_addons: normalizeAddonItems(settings.addons?.items, settings),
@@ -1027,6 +1032,13 @@ async function uploadPublicAsset(upload, path) {
 async function uploadLogoToStorage(settings = {}, homestaySlug) {
   const nextSettings = { ...settings };
   const logo = nextSettings.logoUrl;
+  const lineQr = nextSettings.lineQr;
+
+  if (lineQr?.base64 && lineQr?.mimeType) {
+    const fileName = safeStorageName(lineQr.fileName);
+    const path = `${safeStorageName(homestaySlug)}/brand/line-qr-${Date.now()}-${fileName}`;
+    nextSettings.lineQr = { value: await uploadPublicAsset(lineQr, path) };
+  }
 
   if (logo?.base64 && logo?.mimeType) {
     const fileName = safeStorageName(logo.fileName || `logo-${Date.now()}`);

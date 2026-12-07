@@ -1169,6 +1169,11 @@
               <input type="url" id="settingPageUrl" placeholder="https://facebook.com/..." />
             </div>
             <div class="field">
+              <label for="settingLineQr">รูป QR LINE สำหรับติดต่อที่พัก</label>
+              <input type="file" id="settingLineQr" accept="image/png,image/jpeg,image/webp" />
+              <img id="settingLineQrPreview" alt="QR LINE ที่บันทึกไว้" width="160" hidden />
+            </div>
+            <div class="field">
               <label>เบอร์โทรติดต่อที่พัก</label>
               <input type="tel" id="settingContactPhone" placeholder="เช่น 0812345678" inputmode="tel" />
             </div>
@@ -1537,6 +1542,7 @@
 
       accountIds.forEach(id => setVisible(id, mode === 'account'));
       pageIds.forEach(id => setVisible(id, mode === 'page'));
+      setVisible('settingLineQr', mode === 'page');
       document.querySelectorAll('#settingsPanel .settings-subhead').forEach((el, index) => {
         el.classList.toggle('panel-field-hidden', mode === 'account' ? index !== 0 : index !== 1);
       });

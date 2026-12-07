@@ -66,6 +66,7 @@ create table if not exists public.homestay_members (
 
 -- ===== Settings =====
 create table if not exists public.homestay_settings (
+  line_qr_url text,
   homestay_id uuid primary key references public.homestays(id) on delete cascade,
   site_name text not null default '',
   logo_url text,
@@ -185,6 +186,19 @@ create table if not exists public.bookings (
   check (nights >= 0),
   check (guest_count > 0)
 );
+
+create extension if not exists btree_gist;
+
+alter table public.bookings
+  add constraint bookings_no_overlapping_stays
+  exclude using gist (
+    room_id with =,
+    daterange(check_in, check_out, '[)') with &&
+  ) where (
+    room_id is not null
+    and status not ilike all (array['%ยกเลิก%', '%cancel%'])
+    and payment_status not ilike all (array['%ยกเลิก%', '%cancel%'])
+  );
 
 create index if not exists bookings_homestay_id_idx on public.bookings(homestay_id);
 create index if not exists bookings_room_id_idx on public.bookings(room_id);

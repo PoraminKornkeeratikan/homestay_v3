@@ -43,6 +43,8 @@ const settingBankAccountName = document.getElementById("settingBankAccountName")
 const settingBankAccountNumber = document.getElementById("settingBankAccountNumber");
 const settingPromptPayId = document.getElementById("settingPromptPayId");
 const settingPageUrl = document.getElementById("settingPageUrl");
+const settingLineQr = document.getElementById("settingLineQr");
+const settingLineQrPreview = document.getElementById("settingLineQrPreview");
 const settingContactPhone = document.getElementById("settingContactPhone");
 const settingGpsUrl = document.getElementById("settingGpsUrl");
 const settingSiteName = document.getElementById("settingSiteName");
@@ -321,6 +323,10 @@ function renderSettingsForm() {
   settingBankAccountNumber.value = settings.bankAccountNumber.value || "";
   if (settingPromptPayId) settingPromptPayId.value = settings.promptPayId?.value || "";
   settingPageUrl.value = settings.pageUrl?.value || "";
+  settingLineQr.value = "";
+  settingLineQrPreview.hidden = !settings.lineQr?.value;
+  if (settings.lineQr?.value) settingLineQrPreview.src = settings.lineQr.value;
+  else settingLineQrPreview.removeAttribute("src");
   if (settingContactPhone) settingContactPhone.value = settings.heroContent?.contactPhone || "";
   settingGpsUrl.value = settings.gpsUrl?.value || "";
   const currentLogoValue = settings.logoUrl?.value || "";
@@ -528,6 +534,7 @@ async function saveSettings(event) {
   const extraBedAddon = addonItems.find(item => item.id === "extra_bed") || { name: "เตียงเสริม", price: 0 };
 
   const newSettings = {
+    lineQr: settings.lineQr,
     siteName: { label: "ชื่อเว็บไซต์", value: settingSiteName.value.trim() || DEFAULT_SETTINGS.siteName.value },
     logoUrl: logoSetting,
     mookata: { label: mookataAddon.name || "หมูกระทะ", price: Number(mookataAddon.price || 0) },
@@ -546,6 +553,19 @@ async function saveSettings(event) {
   };
 
   try {
+    const lineQrFile = settingLineQr.files[0];
+    if (lineQrFile) {
+      if (!["image/png", "image/jpeg", "image/webp"].includes(lineQrFile.type) || lineQrFile.size > 2 * 1024 * 1024) {
+        throw new Error("กรุณาเลือกรูป QR LINE เป็น PNG, JPEG หรือ WebP ขนาดไม่เกิน 2 MB");
+      }
+      const base64 = await fileToBase64(lineQrFile);
+      newSettings.lineQr = {
+        fileName: lineQrFile.name,
+        mimeType: lineQrFile.type,
+        base64,
+        value: `data:${lineQrFile.type};base64,${base64}`
+      };
+    }
     const result = await apiRequest({ action: "updateSettings", settings: newSettings });
     if (!result.ok) throw new Error(result.message || "บันทึกไม่สำเร็จ");
     settings = normalizeSettings(result.data || newSettings);
@@ -554,7 +574,7 @@ async function saveSettings(event) {
     showToast("บันทึกชื่อเว็บ โลโก้ ราคา และบัญชีโอนแล้ว");
   } catch (error) {
     console.error(error);
-    showToast("บันทึกการตั้งค่าไม่สำเร็จ");
+    showToast(error.message || "บันทึกการตั้งค่าไม่สำเร็จ");
   } finally {
     hideLoadingPopup();
   }

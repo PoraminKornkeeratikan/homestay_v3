@@ -1276,7 +1276,26 @@ async function confirmSendBooking() {
     pendingBooking = null;
   } catch (error) {
     console.error(error);
-    showToast(error?.message || "เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้ง");
+    if (error.code === "BOOKING_CONFLICT") {
+      bookingConfirmModal.classList.add("hidden");
+      pendingBooking = null;
+      resetSelectedDates();
+      updateSummary();
+      const lineQr = settings.lineQr?.value;
+      document.getElementById("bookingConflictContact").hidden = !lineQr;
+      const image = document.getElementById("bookingConflictLineQr");
+      if (lineQr) image.src = lineQr;
+      else image.removeAttribute("src");
+      document.getElementById("bookingConflictDialog").showModal();
+      apiRequest({ action: "list" }).then(result => {
+        if (result.ok && Array.isArray(result.data)) {
+          bookings = result.data;
+          renderCalendar();
+        }
+      }).catch(console.error);
+    } else {
+      showToast(error?.message || "เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้ง");
+    }
   } finally {
     hideLoadingPopup();
     confirmSendBookingBtn.disabled = false;

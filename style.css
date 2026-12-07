@@ -3678,6 +3678,23 @@ body.topup-modal-open #topupModal .topup-card {
   box-shadow: 0 30px 90px rgba(15, 61, 46, 0.26);
 }
 
+#bookingConflictDialog {
+  position: fixed;
+  width: min(440px, calc(100% - 32px));
+  margin: auto;
+  text-align: center;
+}
+
+#bookingConflictDialog::backdrop {
+  background: rgba(15, 35, 28, 0.65);
+}
+
+#bookingConflictDialog img {
+  max-width: 100%;
+  height: auto;
+  margin-bottom: 16px;
+}
+
 .policy-card {
   width: min(680px, 100%);
 }
