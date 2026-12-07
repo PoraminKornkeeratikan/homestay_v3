@@ -1100,6 +1100,7 @@ function renderTicket(booking) {
   `).join("");
 
   confirmSendBookingBtn.disabled = false;
+  document.getElementById("bookingSubmissionError").hidden = true;
   bookingConfirmModal.classList.remove("hidden");
 }
 
@@ -1227,6 +1228,9 @@ async function confirmSendBooking() {
   confirmSendBookingBtn.disabled = true;
   confirmSendBookingBtn.textContent = "กำลังจองที่พัก...";
   showLoadingPopup("กำลังจองที่พักให้");
+  const submissionError = document.getElementById("bookingSubmissionError");
+  submissionError.hidden = true;
+  let failure;
 
   try {
     // ปิดการตรวจสลิปอัตโนมัติชั่วคราว ลูกค้ายังต้องแนบสลิปและ Owner ตรวจเองได้
@@ -1276,31 +1280,42 @@ async function confirmSendBooking() {
     pendingBooking = null;
   } catch (error) {
     console.error(error);
-    if (error.code === "BOOKING_CONFLICT") {
-      bookingConfirmModal.classList.add("hidden");
-      pendingBooking = null;
-      resetSelectedDates();
-      updateSummary();
-      const lineQr = settings.lineQr?.value;
-      document.getElementById("bookingConflictContact").hidden = !lineQr;
-      const image = document.getElementById("bookingConflictLineQr");
-      if (lineQr) image.src = lineQr;
-      else image.removeAttribute("src");
-      document.getElementById("bookingConflictDialog").showModal();
-      apiRequest({ action: "list" }).then(result => {
-        if (result.ok && Array.isArray(result.data)) {
-          bookings = result.data;
-          renderCalendar();
-        }
-      }).catch(console.error);
-    } else {
-      showToast(error?.message || "เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้ง");
-    }
+    failure = error;
   } finally {
     hideLoadingPopup();
     confirmSendBookingBtn.disabled = false;
     confirmSendBookingBtn.textContent = "ยืนยันการจอง";
   }
+
+  if (!failure) return;
+
+  const conflict = failure.code === "BOOKING_CONFLICT";
+  submissionError.textContent = conflict
+    ? "ขออภัย มีผู้จองห้องนี้ไปแล้วในช่วงวันที่เลือก กรุณาเปลี่ยนวันเข้าพักหรือติดต่อโฮมสเตย์"
+    : (failure.message || "ส่งคำขอจองไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
+  submissionError.hidden = false;
+  if (!conflict) return;
+
+  const dialog = document.getElementById("bookingConflictDialog");
+  if (typeof dialog?.showModal === "function") {
+    const lineQr = settings.lineQr?.value;
+    document.getElementById("bookingConflictContact").hidden = !lineQr;
+    const image = document.getElementById("bookingConflictLineQr");
+    if (lineQr) image.src = lineQr;
+    else image.removeAttribute("src");
+    dialog.showModal();
+    bookingConfirmModal.classList.add("hidden");
+  }
+  pendingBooking = null;
+  confirmSendBookingBtn.disabled = true;
+  resetSelectedDates();
+  updateSummary();
+  apiRequest({ action: "list" }).then(result => {
+    if (result.ok && Array.isArray(result.data)) {
+      bookings = result.data;
+      renderCalendar();
+    }
+  }).catch(console.error);
 }
 
 function normalizeHistoryText(value) {

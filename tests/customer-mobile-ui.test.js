@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const vm = require("node:vm");
 
 const root = path.resolve(__dirname, "..");
 const customerHtml = fs.readFileSync(path.join(root, "customer.html"), "utf8");
@@ -20,7 +21,41 @@ test("both booking entry pages can display the conflict dialog and LINE QR", () 
     assert.match(html, /<dialog id="bookingConflictDialog"/, page);
     assert.match(html, /id="bookingConflictContact"/, page);
     assert.match(html, /<img id="bookingConflictLineQr"/, page);
+    assert.match(html, /id="bookingSubmissionError" role="alert" hidden/, page);
   }
+});
+
+test("a rejected duplicate closes loading before opening the conflict notice", async () => {
+  const events = [];
+  const elements = {
+    bookingSubmissionError: {},
+    bookingConflictContact: {},
+    bookingConflictLineQr: {},
+    bookingConflictDialog: { showModal: () => events.push("notice") }
+  };
+  const context = {
+    document: { getElementById: id => elements[id] },
+    pendingBooking: {},
+    settings: { lineQr: { value: "https://example.com/line.png" } },
+    confirmSendBookingBtn: {},
+    bookingConfirmModal: { classList: { add() {} } },
+    showLoadingPopup: () => events.push("loading"),
+    hideLoadingPopup: () => events.push("loaded"),
+    apiRequest: async ({ action }) => {
+      if (action === "create") throw Object.assign(new Error("duplicate"), { code: "BOOKING_CONFLICT" });
+      return { ok: true, data: [] };
+    },
+    resetSelectedDates() {},
+    updateSummary() {},
+    renderCalendar() {},
+    console: { error() {} }
+  };
+  const source = customerSection(customerJs, "async function confirmSendBooking()", "function normalizeHistoryText");
+  await vm.runInNewContext(source + "\nconfirmSendBooking()", context);
+  assert.deepEqual(events, ["loading", "loaded", "notice"]);
+  assert.match(elements.bookingSubmissionError.textContent, /มีผู้จองห้องนี้ไปแล้ว/);
+  assert.equal(elements.bookingConflictLineQr.src, "https://example.com/line.png");
+  assert.equal(context.pendingBooking, null);
 });
 
 test("mobile form dismisses the keyboard when tapping outside an editable field", () => {
