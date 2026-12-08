@@ -777,10 +777,12 @@ function getCustomerPageUrl(slug = getCurrentHomestaySlug()) {
 
 function syncCustomerPageLinks() {
   const customerUrl = getCustomerPageUrl();
-  document.querySelectorAll('header.topbar .brand[href^="homestay_booking.html"]').forEach(link => {
+  document.querySelectorAll("a[data-homestay-booking-link]").forEach(link => {
     link.href = customerUrl;
   });
 }
+
+syncCustomerPageLinks();
 
 function applyBrandAssets(settings = {}, pageSuffix = "") {
   const siteName = getSiteName(settings);
