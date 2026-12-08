@@ -952,13 +952,22 @@
 </head>
 <body data-page-title-suffix="Owner">
   <header class="topbar">
-    <a class="brand" href="homestay_booking.html" data-homestay-booking-link>
+    <a class="brand" id="ownerBookingLogo" data-homestay-booking-link>
       <img class="site-logo" src="default-home-logo.svg" alt="โลโก้โฮมสเตย์" />
       <div>
         <h1>ชื่อที่พัก</h1>
         <p>Owner • จัดการโฮมสเตย์</p>
       </div>
     </a>
+    <script id="ownerBookingLogoInit">
+      (() => {
+        const params = new URLSearchParams(window.location.search);
+        const slug = (params.get("homestay") || params.get("slug") || params.get("h") || "").trim();
+        if (!slug) return;
+        document.getElementById("ownerBookingLogo").href =
+          `homestay_booking.html?homestay=${encodeURIComponent(slug)}#rooms`;
+      })();
+    </script>
     <nav class="owner-header-actions">
       <!-- Credit display in header -->
       <div class="header-credit-wrap" id="headerCreditWrap" onclick="openTopupModal()" title="เติมเครดิต">
