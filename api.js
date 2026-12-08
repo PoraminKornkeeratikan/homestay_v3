@@ -685,7 +685,7 @@ async function createSupabaseHomestay(payload = {}) {
     plan,
     warnings,
     ownerUrl: `owner.html?homestay=${encodeURIComponent(slug)}`,
-    customerUrl: `homestay_booking.html?homestay=${encodeURIComponent(slug)}`
+    customerUrl: getCustomerPageUrl(slug)
   };
 }
 
@@ -758,7 +758,7 @@ async function listSupabaseAdminHomestays() {
       ownerPassword: homestay.owner_password || getDefaultOwnerPassword(),
       lineToId: homestay.line_to_id || "",
       ownerUrl: `owner.html?homestay=${encodeURIComponent(slug)}`,
-      customerUrl: `homestay_booking.html?homestay=${encodeURIComponent(slug)}`
+      customerUrl: getCustomerPageUrl(slug)
     };
   });
 }
@@ -772,7 +772,7 @@ function getLogoUrl(settings = {}) {
 }
 
 function getCustomerPageUrl(slug = getCurrentHomestaySlug()) {
-  return `homestay_booking.html?homestay=${encodeURIComponent(String(slug || "").trim())}`;
+  return `homestay_booking.html?homestay=${encodeURIComponent(String(slug || "").trim())}#rooms`;
 }
 
 function syncCustomerPageLinks() {
@@ -1727,7 +1727,7 @@ async function localApiRequest(payload) {
         ownerPassword,
         lineToId,
         ownerUrl: `owner.html?homestay=${encodeURIComponent(slug)}`,
-        customerUrl: `homestay_booking.html?homestay=${encodeURIComponent(slug)}`
+        customerUrl: getCustomerPageUrl(slug)
       },
       mode: "local"
     };
@@ -1756,7 +1756,7 @@ async function localApiRequest(payload) {
         ownerPassword: localGetHomestayPassword(slug),
         lineToId: settings.lineToId?.value || "",
         ownerUrl: `owner.html?homestay=${encodeURIComponent(slug)}`,
-        customerUrl: `homestay_booking.html?homestay=${encodeURIComponent(slug)}`
+        customerUrl: getCustomerPageUrl(slug)
       }],
       count: 1,
       mode: "local"
