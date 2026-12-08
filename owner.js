@@ -1238,18 +1238,15 @@ function getBookingsForDate(dateKey) {
   return cachedBookings.filter(booking => bookingCoversDate(booking, dateKey));
 }
 
-function getAvailableRoomsForDate(dateKey) {
+function getOwnerDayRoomCounts(dateKey) {
   const bookedRoomIds = new Set(getBookingsForDate(dateKey).map(booking => String(booking.roomId)));
-  return rooms.filter(room => isRoomOpenOnDate(room, dateKey) && !bookedRoomIds.has(String(room.id)));
+  const openRooms = rooms.filter(room => isRoomOpenOnDate(room, dateKey));
+  const booked = openRooms.filter(room => bookedRoomIds.has(String(room.id))).length;
+  return { total: openRooms.length, booked, available: openRooms.length - booked };
 }
 
-function getOccupancyColorStyle(totalRoomCount, availableRoomCount) {
-  const total = Math.max(0, Number(totalRoomCount) || 0);
-  const available = Math.min(total, Math.max(0, Number(availableRoomCount) || 0));
-  const occupancyRatio = total > 0 ? (total - available) / total : 1;
-  const occupancyHue = Math.round(120 * (1 - occupancyRatio));
-
-  return `--occupancy-ratio:${occupancyRatio.toFixed(3)};--occupancy-hue:${occupancyHue}`;
+function getOccupancyHue(total, booked) {
+  return total ? Math.round(120 * (total - booked) / total) : 0;
 }
 
 function getBookingAddonItems(booking = {}) {
@@ -1314,24 +1311,22 @@ function renderOwnerCalendar() {
   for (let day = 1; day <= lastDay.getDate(); day++) {
     const date = new Date(year, month, day);
     const key = toDateKey(date);
-    const dayBookings = getBookingsForDate(key);
-    const totalRoomCount = rooms.filter(room => isRoomOpenOnDate(room, key)).length;
-    const availableRoomCount = getAvailableRoomsForDate(key).length;
-    const hasBooking = dayBookings.length > 0;
+    const { total, booked, available: availableRoomCount } = getOwnerDayRoomCounts(key);
+    const hasBooking = booked > 0;
     const isUnavailable = availableRoomCount === 0;
-    const occupancyStyle = getOccupancyColorStyle(totalRoomCount, availableRoomCount);
+    const occupancyStyle = `--occupancy-hue:${getOccupancyHue(total, booked)}`;
 
     const classes = ["calendar-day", (hasBooking || isUnavailable) ? "booked" : "available"];
     if (isUnavailable) classes.push("unavailable");
-    if (key === ownerSelectedDateKey) classes.push("selected-start");
+    const isSelected = key === ownerSelectedDateKey;
 
     const badge = isUnavailable
       ? "ไม่ว่าง"
-      : (hasBooking ? `${dayBookings.length} จอง` : "ว่าง");
+      : (hasBooking ? `${booked} จอง` : "ว่าง");
     const roomText = isUnavailable ? "" : `${availableRoomCount} ห้องว่าง`;
 
     cells.push(`
-      <button type="button" class="${classes.join(" ")}" style="${occupancyStyle}" onclick="selectOwnerCalendarDate('${key}')">
+      <button type="button" class="${classes.join(" ")}" style="${occupancyStyle}" aria-pressed="${isSelected}" onclick="selectOwnerCalendarDate('${key}')">
         <strong class="owner-day-number">${day}</strong>
         <span class="owner-day-status">${badge}</span>
         ${roomText ? `<small class="owner-day-room">${roomText}</small>` : ""}

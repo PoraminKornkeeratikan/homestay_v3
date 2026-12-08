@@ -4129,9 +4129,14 @@ body.topup-modal-open #topupModal .topup-card {
 }
 
 .owner-calendar-grid .calendar-day.booked {
-  background: hsl(var(--occupancy-hue, 0) 85% 94%);
-  border-color: hsl(var(--occupancy-hue, 0) 62% 72%);
+  background: hsl(var(--occupancy-hue, 60) 85% 89%);
+  border-color: hsl(var(--occupancy-hue, 60) 62% 62%);
   color: hsl(var(--occupancy-hue, 0) 72% 30%);
+}
+
+.owner-calendar-grid .calendar-day[aria-pressed="true"] {
+  outline: 2px solid var(--green-900);
+  outline-offset: -3px;
 }
 
 .owner-calendar-grid .calendar-day.available {
