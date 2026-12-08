@@ -4129,11 +4129,15 @@ body.topup-modal-open #topupModal .topup-card {
 }
 
 .owner-calendar-grid .calendar-day.booked {
-  border-color: rgba(216, 72, 72, .28);
+  background: hsl(var(--occupancy-hue, 0) 85% 94%);
+  border-color: hsl(var(--occupancy-hue, 0) 62% 72%);
+  color: hsl(var(--occupancy-hue, 0) 72% 30%);
 }
 
 .owner-calendar-grid .calendar-day.available {
-  border-color: rgba(29, 107, 80, .24);
+  background: hsl(var(--occupancy-hue, 120) 55% 93%);
+  border-color: hsl(var(--occupancy-hue, 120) 38% 72%);
+  color: hsl(var(--occupancy-hue, 120) 68% 25%);
 }
 
 .date-detail-head {
@@ -4318,8 +4322,8 @@ body.topup-modal-open #topupModal .topup-card {
 }
 
 .owner-calendar-grid .calendar-day.booked .owner-day-status {
-  background: rgba(216, 72, 72, 0.12);
-  color: #c43d3d;
+  background: hsl(var(--occupancy-hue, 0) 75% 86%);
+  color: hsl(var(--occupancy-hue, 0) 72% 30%);
 }
 
 .owner-day-room {

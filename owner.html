@@ -778,32 +778,63 @@
       text-align: center;
       margin-top: .55rem;
     }
-    .prep-item {
-      display: flex; gap: .7rem;
-      align-items: flex-start; padding: .8rem 0;
-      border-bottom: 1px solid #edf5f0;
+    .owner-overview-tabs { display: flex; flex-wrap: wrap; gap: .4rem; }
+    .owner-overview-tabs button[aria-pressed="true"] { background: #14533f; color: #fff; }
+    #ownerCalendarPanel[hidden], #ownerSalesPanel[hidden] { display: none; }
+    .owner-sales-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.5rem; }
+    .owner-sales-controls select { padding: .4rem .55rem; }
+    .owner-sales-table { width: 100%; border-collapse: collapse; margin-top: .75rem; }
+    .owner-sales-table th, .owner-sales-table td { padding: .55rem; border-bottom: 1px solid #e2eee7; text-align: left; }
+    .owner-sales-table :is(th, td):last-child { text-align: right; font-variant-numeric: tabular-nums; }
+    .owner-sales-table tr.sales-peak { background: #e5f5eb; font-weight: 700; }
+    .owner-sales-chart {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(2rem, 1fr));
+      gap: .3rem;
+      overflow-x: auto;
+      padding: .35rem;
     }
-    .prep-item:last-child { border-bottom: none; }
-    .prep-booking-code {
-      flex: 0 0 auto;
-      background: #f4fbf7; border: 1px solid #dcebe3;
-      border-radius: .55rem;
-      padding: .2rem .5rem; font-size: .72rem;
-      color: #14533f; font-family: monospace; font-weight: 800;
+    .owner-sales-bar {
+      display: grid;
+      grid-template-rows: 9rem auto;
+      justify-items: center;
+      gap: .4rem;
+      min-width: 0;
+      padding: .25rem .15rem;
+      border: 1px solid transparent;
+      background: transparent;
+      color: #14533f;
+      border-radius: .5rem;
+      cursor: pointer;
+      font-size: .72rem;
     }
-    .prep-name { font-weight: 600; color: #111827; font-size: .92rem; }
-    .prep-room { color: #6b7280; font-size: .82rem; }
-    .prep-item > div { min-width: 0; }
-    .prep-name, .prep-room { overflow-wrap: anywhere; }
-    .prep-addons { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .25rem; width: 100%; }
-    .prep-addon-tag {
-      background: #fef3c7; color: #92400e;
-      border-radius: .4rem; padding: .2rem .6rem;
-      font-size: .78rem; font-weight: 600;
+    .owner-sales-bar:hover, .owner-sales-bar[aria-pressed="true"] {
+      background: #e5f5eb;
+      border-color: #a1cdba;
     }
-    .prep-addon-tag.bed {
-      background: #ede9fe; color: #5b21b6;
+    .owner-sales-bar span:first-child {
+      align-self: end;
+      width: min(70%, 2.5rem);
+      height: var(--sales-height);
+      min-height: 2px;
+      border-radius: .3rem .3rem 0 0;
+      background: #438e72;
     }
+    .owner-sales-bar[aria-pressed="true"] span:first-child { background: #14533f; }
+    .prep-receipt { max-width: 28rem; color: #17201c; }
+    .prep-receipt-group { list-style: none; padding: 0; margin: 0; }
+    .prep-receipt-row {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+      gap: .5rem;
+      padding: .1rem 0;
+      font-size: .88rem;
+      line-height: 1.35;
+      overflow-wrap: anywhere;
+    }
+    .prep-receipt-row strong { font-variant-numeric: tabular-nums; }
+    .prep-receipt-total { border-top: 1px dashed currentColor; margin-top: .65rem; padding-top: .55rem; }
+    .prep-receipt-total h5 { margin: 0 0 .2rem; font-size: .9rem; text-decoration: underline; }
 
     @media (max-width: 780px) {
       .prep-grid {
@@ -840,21 +871,6 @@
       }
       .prep-body {
         padding: .45rem .85rem .8rem;
-      }
-      .prep-item {
-        gap: .5rem;
-        padding: .65rem 0;
-      }
-      .prep-item-icon {
-        width: 24px;
-        height: 24px;
-        font-size: .75rem;
-      }
-      .prep-item-title {
-        font-size: .82rem;
-      }
-      .prep-item-meta {
-        font-size: .68rem;
       }
     }
 
@@ -936,7 +952,7 @@
 </head>
 <body data-page-title-suffix="Owner">
   <header class="topbar">
-    <a class="brand" href="customer.html">
+    <a class="brand" href="homestay_booking.html">
       <img class="site-logo" src="default-home-logo.svg" alt="โลโก้โฮมสเตย์" />
       <div>
         <h1>ชื่อที่พัก</h1>
@@ -1352,11 +1368,15 @@
         <div class="section-mini-head">
           <div>
             <h4>ดูรายละเอียดทั้งหมด</h4>
-            <p>ปฏิทินสถานะการจอง สีเขียว = ว่าง สีแดง = มีการจอง</p>
+            <p id="ownerCalendarHint">ปฏิทินสถานะการจอง สีจะไล่จากเขียวไปแดงตามสัดส่วนห้องที่ถูกจอง</p>
+          </div>
+          <div class="owner-overview-tabs" role="group" aria-label="มุมมองข้อมูลที่พัก">
+            <button type="button" class="ghost-btn" id="ownerCalendarTab" aria-controls="ownerCalendarPanel" aria-pressed="true">ปฏิทินการจอง</button>
+            <button type="button" class="ghost-btn" id="ownerSalesTab" aria-controls="ownerSalesPanel" aria-pressed="false">ภาพรวมยอดขาย</button>
           </div>
         </div>
 
-        <div class="owner-calendar-layout">
+        <div class="owner-calendar-layout" id="ownerCalendarPanel">
           <div class="owner-calendar-box">
             <div class="calendar-head">
               <button type="button" id="ownerPrevMonthBtn">‹</button>
@@ -1365,7 +1385,8 @@
             </div>
             <div class="calendar-legend">
               <span><i class="dot available"></i>ว่าง</span>
-              <span><i class="dot booked"></i>มีการจอง</span>
+              <span><i class="dot booked" style="background:#eab308"></i>ว่างบางส่วน</span>
+              <span><i class="dot booked"></i>เต็ม</span>
               <span><i class="dot selected"></i>วันที่เลือก</span>
             </div>
             <div class="calendar-weekdays">
@@ -1384,6 +1405,20 @@
             </div>
           </div>
         </div>
+        <section id="ownerSalesPanel" aria-label="ภาพรวมยอดขาย" hidden>
+          <div class="owner-sales-controls">
+            <label>ปี พ.ศ. <select id="ownerSalesYear"></select></label>
+            <strong id="ownerSalesAnnualTotal"></strong>
+            <strong id="ownerSalesBestMonth"></strong>
+          </div>
+          <p>ยอดจองที่ชำระแล้ว จัดตามเดือนเช็กอิน</p>
+          <div class="owner-sales-chart" id="ownerSalesChart" role="group" aria-label="กราฟยอดขายรายเดือน"></div>
+          <p id="ownerSalesMonthDetail" aria-live="polite"></p>
+          <table class="owner-sales-table" aria-label="ยอดขายรายเดือน">
+            <thead><tr><th scope="col">เดือน</th><th scope="col">ยอดรวม</th></tr></thead>
+            <tbody id="ownerSalesMonths"></tbody>
+          </table>
+        </section>
       </section>
 
       <div class="stats owner-stats">
@@ -1459,7 +1494,7 @@
 
   <script src="app-config.js"></script>
   <script src="api.js"></script>
-  <script src="owner.js"></script>
+  <script src="owner.js?v=occupancy-colors-1"></script>
   <script>
     // ===== HAMBURGER =====
     function toggleHamburger() {

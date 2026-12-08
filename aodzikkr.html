@@ -437,7 +437,7 @@
       const slug = homestay.slug || "-";
       const ownerPassword = homestay.ownerPassword || homestay.owner_password || (typeof OWNER_PASSWORD !== "undefined" ? OWNER_PASSWORD : "1234");
       const ownerUrl = homestay.ownerUrl || `owner.html?homestay=${encodeURIComponent(slug)}`;
-      const customerUrl = homestay.customerUrl || `customer.html?homestay=${encodeURIComponent(slug)}`;
+      const customerUrl = homestay.customerUrl || `homestay_booking.html?homestay=${encodeURIComponent(slug)}`;
       const warnings = Array.isArray(homestay.warnings) ? homestay.warnings.filter(Boolean) : [];
       adminHomestayResult.classList.remove("hidden");
       adminHomestayResult.innerHTML = `
@@ -602,7 +602,7 @@
         const ownerPassword = homestay.ownerPassword || homestay.owner_password || (typeof OWNER_PASSWORD !== "undefined" ? OWNER_PASSWORD : "1234");
         const lineToId = homestay.lineToId || homestay.line_to_id || "";
         const ownerUrl = escapeHtml(homestay.ownerUrl || `owner.html?homestay=${encodeURIComponent(homestay.slug || "")}`);
-        const customerUrl = escapeHtml(homestay.customerUrl || `customer.html?homestay=${encodeURIComponent(homestay.slug || "")}`);
+        const customerUrl = escapeHtml(homestay.customerUrl || `homestay_booking.html?homestay=${encodeURIComponent(homestay.slug || "")}`);
         const status = getAdminHomestayStatus(homestay);
         const statusClass = status.active ? "is-active" : "is-inactive";
         const creditPill = formatAdminCreditPill(homestay, status);

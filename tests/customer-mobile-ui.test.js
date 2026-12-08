@@ -5,7 +5,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const root = path.resolve(__dirname, "..");
-const customerHtml = fs.readFileSync(path.join(root, "customer.html"), "utf8");
+const customerHtml = fs.readFileSync(path.join(root, "homestay_booking.html"), "utf8");
 const customerJs = fs.readFileSync(path.join(root, "customer.js"), "utf8");
 const ownerJs = fs.readFileSync(path.join(root, "owner.js"), "utf8");
 
@@ -16,7 +16,7 @@ test("booking success popup has a close control and close behavior", () => {
 });
 
 test("both booking entry pages can display the conflict dialog and LINE QR", () => {
-  for (const page of ["index.html", "customer.html"]) {
+  for (const page of ["index.html", "homestay_booking.html"]) {
     const html = fs.readFileSync(path.join(root, page), "utf8");
     assert.match(html, /<dialog id="bookingConflictDialog"/, page);
     assert.match(html, /id="bookingConflictContact"/, page);
@@ -68,6 +68,23 @@ test("owner booking rows do not render automatic slip verification status", () =
   const renderBookingTable = customerSection(ownerJs, "function renderBookingTable()", "async function updateStatus");
   assert.doesNotMatch(renderBookingTable, /renderSlipVerifyStatus/);
   assert.doesNotMatch(renderBookingTable, /slipVerifyHtml/);
+});
+
+test("owner monthly sales counts paid bookings by check-in and excludes cancellations", () => {
+  const source = customerSection(ownerJs, "function isCancelledBooking", "function renderSalesOverview");
+  const sum = vm.runInNewContext(source + "\ngetMonthlySales", {});
+  const booking = { checkIn: "2026-12-08", paymentStatus: "ชำระแล้ว", grandTotal: 1200.25 };
+  const totals = Array.from(sum([
+    booking,
+    { ...booking, checkIn: "2026-01-03", grandTotal: 800 },
+    { ...booking, status: "ยกเลิก" },
+    { ...booking, paymentStatus: "รอตรวจสอบสลิป" },
+    { ...booking, checkIn: "2025-12-08" }
+  ], 2026));
+  assert.equal(totals.length, 12);
+  assert.equal(totals[0], 80000);
+  assert.equal(totals[11], 120025);
+  assert.equal(totals.reduce((total, month) => total + month, 0), 200025);
 });
 
 function customerSection(source, start, end) {

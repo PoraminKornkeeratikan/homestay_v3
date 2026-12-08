@@ -276,6 +276,7 @@ async function loadDashboard(silent = false) {
     renderDateDetails(ownerSelectedDateKey);
     renderBookingTable();
     renderPrepSections();
+    renderSalesOverview();
     // ปิดการตรวจสลิปอัตโนมัติชั่วคราว Owner ยังสามารถกดตรวจสลิปเองได้
     // autoVerifyPendingSlips();
     renderCreditCard();
@@ -1141,6 +1142,84 @@ function normalizeBookingDateKey(value) {
   return match ? match[1] : "";
 }
 
+function getMonthlySales(bookings, year) {
+  const months = Array(12).fill(0);
+  for (const booking of bookings) {
+    if (isCancelledBooking(booking)) continue;
+    if (booking.paymentStatus !== "ชำระแล้ว" && booking.status !== "ชำระแล้ว") continue;
+    const dateKey = normalizeBookingDateKey(booking.checkIn);
+    if (!dateKey.startsWith(`${year}-`)) continue;
+    const month = Number(dateKey.slice(5, 7));
+    const total = Number(booking.grandTotal);
+    if (month >= 1 && month <= 12 && Number.isFinite(total)) {
+      months[month - 1] += Math.round(total * 100);
+    }
+  }
+  return months;
+}
+
+function renderSalesOverview() {
+  const select = document.getElementById("ownerSalesYear");
+  const currentYear = Number(new Intl.DateTimeFormat("en", { year: "numeric", timeZone: "Asia/Bangkok" }).format(new Date()));
+  const years = new Set([currentYear]);
+  for (const booking of cachedBookings) {
+    const dateKey = normalizeBookingDateKey(booking.checkIn);
+    if (dateKey) years.add(Number(dateKey.slice(0, 4)));
+  }
+  const selectedYear = years.has(Number(select.value)) ? Number(select.value) : currentYear;
+  select.replaceChildren(...[...years].sort((a, b) => b - a).map(year => new Option(year + 543, year)));
+  select.value = selectedYear;
+
+  const monthName = new Intl.DateTimeFormat("th-TH", { month: "long", timeZone: "UTC" });
+  const labels = Array.from({ length: 12 }, (_, month) => monthName.format(Date.UTC(2000, month, 1)));
+  const months = getMonthlySales(cachedBookings, selectedYear);
+  const highest = Math.max(...months);
+  const annualTotal = months.reduce((sum, month) => sum + month, 0);
+  const money = new Intl.NumberFormat("th-TH", { style: "currency", currency: "THB" });
+  document.getElementById("ownerSalesAnnualTotal").textContent =
+    `ยอดรวมทั้งปี ${money.format(annualTotal / 100)}`;
+  document.getElementById("ownerSalesBestMonth").textContent = highest > 0
+    ? `ยอดสูงสุด ${labels.filter((_, month) => months[month] === highest).join(", ")}`
+    : "ยังไม่มียอดชำระ";
+  document.getElementById("ownerSalesMonths").innerHTML = months.map((total, month) =>
+    `<tr${total > 0 && total === highest ? ' class="sales-peak"' : ""}><th scope="row">${labels[month]}</th><td>${money.format(total / 100)}</td></tr>`
+  ).join("");
+
+  const chart = document.getElementById("ownerSalesChart");
+  const detail = document.getElementById("ownerSalesMonthDetail");
+  const shortMonth = new Intl.DateTimeFormat("th-TH", { month: "short", timeZone: "UTC" });
+  const percent = new Intl.NumberFormat("th-TH", { style: "percent", maximumFractionDigits: 1 });
+  const bars = months.map((total, month) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "owner-sales-bar";
+    button.setAttribute("aria-label", `${labels[month]} ${money.format(total / 100)}`);
+    button.style.setProperty("--sales-height", `${highest > 0 ? Math.max(0, total / highest) * 100 : 0}%`);
+    button.innerHTML = `<span aria-hidden="true"></span><span aria-hidden="true">${shortMonth.format(Date.UTC(2000, month, 1))}</span>`;
+    button.addEventListener("click", () => selectMonth(month));
+    return button;
+  });
+  function selectMonth(month) {
+    bars.forEach((bar, index) => bar.setAttribute("aria-pressed", String(index === month)));
+    const share = annualTotal > 0 ? months[month] / annualTotal : 0;
+    detail.textContent = `${labels[month]} ${money.format(months[month] / 100)} · ${percent.format(share)} ของยอดทั้งปี`;
+  }
+  chart.replaceChildren(...bars);
+  selectMonth(months.indexOf(highest));
+}
+
+function showOwnerSales(showSales) {
+  document.getElementById("ownerCalendarPanel").hidden = showSales;
+  document.getElementById("ownerCalendarHint").hidden = showSales;
+  document.getElementById("ownerSalesPanel").hidden = !showSales;
+  document.getElementById("ownerCalendarTab").setAttribute("aria-pressed", String(!showSales));
+  document.getElementById("ownerSalesTab").setAttribute("aria-pressed", String(showSales));
+}
+
+document.getElementById("ownerCalendarTab").addEventListener("click", () => showOwnerSales(false));
+document.getElementById("ownerSalesTab").addEventListener("click", () => showOwnerSales(true));
+document.getElementById("ownerSalesYear").addEventListener("change", renderSalesOverview);
+
 function bookingCoversDate(booking, dateKey) {
   if (isCancelledBooking(booking)) return false;
 
@@ -1162,6 +1241,15 @@ function getBookingsForDate(dateKey) {
 function getAvailableRoomsForDate(dateKey) {
   const bookedRoomIds = new Set(getBookingsForDate(dateKey).map(booking => String(booking.roomId)));
   return rooms.filter(room => isRoomOpenOnDate(room, dateKey) && !bookedRoomIds.has(String(room.id)));
+}
+
+function getOccupancyColorStyle(totalRoomCount, availableRoomCount) {
+  const total = Math.max(0, Number(totalRoomCount) || 0);
+  const available = Math.min(total, Math.max(0, Number(availableRoomCount) || 0));
+  const occupancyRatio = total > 0 ? (total - available) / total : 1;
+  const occupancyHue = Math.round(120 * (1 - occupancyRatio));
+
+  return `--occupancy-ratio:${occupancyRatio.toFixed(3)};--occupancy-hue:${occupancyHue}`;
 }
 
 function getBookingAddonItems(booking = {}) {
@@ -1227,9 +1315,11 @@ function renderOwnerCalendar() {
     const date = new Date(year, month, day);
     const key = toDateKey(date);
     const dayBookings = getBookingsForDate(key);
+    const totalRoomCount = rooms.filter(room => isRoomOpenOnDate(room, key)).length;
     const availableRoomCount = getAvailableRoomsForDate(key).length;
     const hasBooking = dayBookings.length > 0;
     const isUnavailable = availableRoomCount === 0;
+    const occupancyStyle = getOccupancyColorStyle(totalRoomCount, availableRoomCount);
 
     const classes = ["calendar-day", (hasBooking || isUnavailable) ? "booked" : "available"];
     if (isUnavailable) classes.push("unavailable");
@@ -1241,7 +1331,7 @@ function renderOwnerCalendar() {
     const roomText = isUnavailable ? "" : `${availableRoomCount} ห้องว่าง`;
 
     cells.push(`
-      <button type="button" class="${classes.join(" ")}" onclick="selectOwnerCalendarDate('${key}')">
+      <button type="button" class="${classes.join(" ")}" style="${occupancyStyle}" onclick="selectOwnerCalendarDate('${key}')">
         <strong class="owner-day-number">${day}</strong>
         <span class="owner-day-status">${badge}</span>
         ${roomText ? `<small class="owner-day-room">${roomText}</small>` : ""}
@@ -2198,29 +2288,48 @@ function renderPrepDay(dateKey, bodyId) {
   const body = document.getElementById(bodyId);
   if (!body) return;
 
-  const bookings = cachedBookings.filter(b => {
-    if (isCancelledBooking(b)) return false;
-    return b.checkIn === dateKey && getBookingAddonItems(b).length > 0;
-  });
+  const rooms = new Map();
+  const totals = new Map();
+  for (const booking of cachedBookings) {
+    if (booking.checkIn !== dateKey || isCancelledBooking(booking)) continue;
+    const items = getBookingAddonItems(booking);
+    if (!items.length) continue;
 
-  if (!bookings.length) {
+    const roomName = booking.roomName || "-";
+    const roomKey = booking.roomId || roomName;
+    if (!rooms.has(roomKey)) rooms.set(roomKey, { name: roomName, items: new Map() });
+    const room = rooms.get(roomKey);
+
+    for (const item of items) {
+      const unit = item.unit || "รายการ";
+      const key = JSON.stringify([item.id || item.name, unit]);
+      for (const group of [room.items, totals]) {
+        const previous = group.get(key);
+        group.set(key, { name: item.name, unit, qty: (previous?.qty || 0) + Number(item.qty) });
+      }
+    }
+  }
+
+  if (!rooms.size) {
     body.innerHTML = '<div class="prep-empty">✅ ไม่มีรายการที่ต้องเตรียม</div>';
     return;
   }
 
-  body.innerHTML = bookings.map(b => {
-    const addons = getBookingAddonItems(b).map(item =>
-      '<span class="prep-addon-tag">' +
-      escapeHtml(item.name + ' ' + item.qty + ' ' + (item.unit || 'รายการ')) +
-      '</span>'
-    );
-    return '<div class="prep-item">' +
-      '<span class="prep-booking-code">' + escapeHtml(b.bookingCode || b.id || '-') + '</span>' +
-      '<div style="flex:1;min-width:0">' +
-        '<div class="prep-name">' + escapeHtml(b.name || '-') + '</div>' +
-        '<div class="prep-room">🏠 ' + escapeHtml(b.roomName || '-') + '</div>' +
-        '<div class="prep-addons">' + addons.join('') + '</div>' +
-      '</div>' +
-    '</div>';
-  }).join('');
+  const row = (label, item) => `
+    <li class="prep-receipt-row">
+      <span>${escapeHtml(label)}</span>
+      <strong>${escapeHtml(`${item.qty} ${item.unit}`)}</strong>
+    </li>`;
+  const roomGroups = Array.from(rooms.values(), room =>
+    `<ul class="prep-receipt-group">${Array.from(room.items.values(), item =>
+      row(`🏠 ${room.name} | ${item.name}`, item)
+    ).join("")}</ul>`
+  );
+  body.innerHTML = `<div class="prep-receipt">
+      ${roomGroups.join("")}
+      <div class="prep-receipt-total">
+        <h5>สรุปรวม</h5>
+        <ul class="prep-receipt-group">${Array.from(totals.values(), item => row(item.name, item)).join("")}</ul>
+      </div>
+    </div>`;
 }

@@ -685,7 +685,7 @@ async function createSupabaseHomestay(payload = {}) {
     plan,
     warnings,
     ownerUrl: `owner.html?homestay=${encodeURIComponent(slug)}`,
-    customerUrl: `customer.html?homestay=${encodeURIComponent(slug)}`
+    customerUrl: `homestay_booking.html?homestay=${encodeURIComponent(slug)}`
   };
 }
 
@@ -758,7 +758,7 @@ async function listSupabaseAdminHomestays() {
       ownerPassword: homestay.owner_password || getDefaultOwnerPassword(),
       lineToId: homestay.line_to_id || "",
       ownerUrl: `owner.html?homestay=${encodeURIComponent(slug)}`,
-      customerUrl: `customer.html?homestay=${encodeURIComponent(slug)}`
+      customerUrl: `homestay_booking.html?homestay=${encodeURIComponent(slug)}`
     };
   });
 }
@@ -772,12 +772,12 @@ function getLogoUrl(settings = {}) {
 }
 
 function getCustomerPageUrl(slug = getCurrentHomestaySlug()) {
-  return `customer.html?homestay=${encodeURIComponent(String(slug || "").trim())}`;
+  return `homestay_booking.html?homestay=${encodeURIComponent(String(slug || "").trim())}`;
 }
 
 function syncCustomerPageLinks() {
   const customerUrl = getCustomerPageUrl();
-  document.querySelectorAll('header.topbar .brand[href^="customer.html"]').forEach(link => {
+  document.querySelectorAll('header.topbar .brand[href^="homestay_booking.html"]').forEach(link => {
     link.href = customerUrl;
   });
 }
@@ -1725,7 +1725,7 @@ async function localApiRequest(payload) {
         ownerPassword,
         lineToId,
         ownerUrl: `owner.html?homestay=${encodeURIComponent(slug)}`,
-        customerUrl: `customer.html?homestay=${encodeURIComponent(slug)}`
+        customerUrl: `homestay_booking.html?homestay=${encodeURIComponent(slug)}`
       },
       mode: "local"
     };
@@ -1754,7 +1754,7 @@ async function localApiRequest(payload) {
         ownerPassword: localGetHomestayPassword(slug),
         lineToId: settings.lineToId?.value || "",
         ownerUrl: `owner.html?homestay=${encodeURIComponent(slug)}`,
-        customerUrl: `customer.html?homestay=${encodeURIComponent(slug)}`
+        customerUrl: `homestay_booking.html?homestay=${encodeURIComponent(slug)}`
       }],
       count: 1,
       mode: "local"
