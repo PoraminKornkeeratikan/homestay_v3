@@ -1154,7 +1154,7 @@
         const verifyMessage = req.slipVerifyMessage || "-";
         const slipActionsHtml = req.slipBase64
           ? `<div class="topup-history-actions">
-              <button type="button" class="history-slip-btn" onclick="openTopupHistorySlip('${req.id}')">ดูสลิป</button>
+              <button type="button" class="history-slip-btn" data-request-id="${escapeHtml(req.id)}" onclick="openTopupHistorySlip(this.dataset.requestId)">ดูสลิป</button>
             </div>`
           : `<span class="history-muted">ไม่มีสลิป</span>`;
 
@@ -1415,14 +1415,14 @@
           : "";
         const slipHtml = req.slipBase64
           ? `<div class="request-slip">
-               <img src="data:${req.slipMime};base64,${req.slipBase64}" alt="สลิป"
+               <img src="${escapeHtml(`data:${req.slipMime};base64,${req.slipBase64}`)}" alt="สลิป"
                     onclick="this.style.maxHeight=this.style.maxHeight==='none'?'160px':'none'" title="คลิกเพื่อขยาย" />
              </div>`
           : `<div class="request-slip" style="color:#9ca3af;font-size:.85rem">ไม่มีสลิป</div>`;
         const actions = req.status === "pending" || req.status === "verification_failed"
           ? `<div class="request-actions">
-               <button class="approve-btn" onclick="approveRequest('${req.id}')">✅ อนุมัติ ${req.type === 'yearly' ? 'รายปี' : req.credits + ' เครดิต'}</button>
-               <button class="reject-btn"  onclick="rejectRequest('${req.id}')">❌ ปฏิเสธ</button>
+               <button class="approve-btn" data-request-id="${escapeHtml(req.id)}" onclick="approveRequest(this.dataset.requestId)">✅ อนุมัติ ${req.type === 'yearly' ? 'รายปี' : escapeHtml(req.credits) + ' เครดิต'}</button>
+               <button class="reject-btn" data-request-id="${escapeHtml(req.id)}" onclick="rejectRequest(this.dataset.requestId)">❌ ปฏิเสธ</button>
              </div>`
           : `<div style="font-size:.85rem;color:#6b7280">${statusLabel}</div>`;
 

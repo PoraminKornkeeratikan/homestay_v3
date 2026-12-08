@@ -781,9 +781,9 @@ function renderRoomTable() {
       </td>
       <td>
         <div class="action-row">
-          <button onclick="saveRoom('${room.id}')">บันทึก</button>
-          <button onclick="toggleRoom('${room.id}', ${isRoomOpenOnDate(room, toDateKey(new Date())) ? "false" : "true"})">${isRoomOpenOnDate(room, toDateKey(new Date())) ? "ปิด" : "เปิด"}</button>
-          <button class="danger-btn" onclick="deleteRoom('${room.id}')">ลบ</button>
+          <button data-room-id="${escapeHtml(room.id)}" onclick="saveRoom(this.dataset.roomId)">บันทึก</button>
+          <button data-room-id="${escapeHtml(room.id)}" onclick="toggleRoom(this.dataset.roomId, ${isRoomOpenOnDate(room, toDateKey(new Date())) ? "false" : "true"})">${isRoomOpenOnDate(room, toDateKey(new Date())) ? "ปิด" : "เปิด"}</button>
+          <button class="danger-btn" data-room-id="${escapeHtml(room.id)}" onclick="deleteRoom(this.dataset.roomId)">ลบ</button>
         </div>
       </td>
     </tr>
@@ -860,11 +860,11 @@ function renderRoomTable() {
           ${closedUntil && !isOpen ? `<div class="room-closed-note">ปิดการจองถึง ${formatThaiDate(closedUntil)}</div>` : ""}
 
           <div class="room-card-actions">
-            <button type="button" class="save-room-btn" onclick="saveRoom('${room.id}')">บันทึก</button>
-            <button type="button" class="toggle-room-btn ${isOpen ? "close-mode" : "open-mode"}" onclick="${isOpen ? `openRoomCloseModal('${room.id}')` : `toggleRoom('${room.id}', true)`}">
+            <button type="button" class="save-room-btn" data-room-id="${escapeHtml(room.id)}" onclick="saveRoom(this.dataset.roomId)">บันทึก</button>
+            <button type="button" class="toggle-room-btn ${isOpen ? "close-mode" : "open-mode"}" data-room-id="${escapeHtml(room.id)}" onclick="${isOpen ? "openRoomCloseModal(this.dataset.roomId)" : "toggleRoom(this.dataset.roomId, true)"}">
               ${isOpen ? "ปิดห้อง" : "เปิดใช้งาน"}
             </button>
-            <button type="button" class="danger-btn" onclick="deleteRoom('${room.id}')">ลบ</button>
+            <button type="button" class="danger-btn" data-room-id="${escapeHtml(room.id)}" onclick="deleteRoom(this.dataset.roomId)">ลบ</button>
           </div>
         </div>
       </article>
@@ -1629,8 +1629,8 @@ function renderBookingTable() {
               if (confirmed) return '<span class="badge-confirmed">✅ ยืนยันแล้ว</span>';
               if (cancelled) return '<span class="badge-cancelled">❌ ยกเลิกแล้ว</span>';
               return `
-                <button onclick="updateStatus('${booking.id}', 'ยืนยันแล้ว')" class="btn-confirm">ยืนยัน</button>
-                <button onclick="updateStatus('${booking.id}', 'ยกเลิก')" class="btn-cancel">ยกเลิก</button>
+                <button data-booking-id="${escapeHtml(booking.id)}" onclick="updateStatus(this.dataset.bookingId, 'ยืนยันแล้ว')" class="btn-confirm">ยืนยัน</button>
+                <button data-booking-id="${escapeHtml(booking.id)}" onclick="updateStatus(this.dataset.bookingId, 'ยกเลิก')" class="btn-cancel">ยกเลิก</button>
               `;
             })()}
           </div>
