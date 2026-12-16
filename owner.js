@@ -271,7 +271,7 @@ async function loadDashboard(silent = false) {
     }
 
     renderSettingsForm();
-    renderRoomTable();
+    if (!hasPendingRoomImageUploads()) renderRoomTable();
     renderOwnerCalendar();
     renderDateDetails(ownerSelectedDateKey);
     renderBookingTable();
@@ -872,51 +872,57 @@ function renderRoomTable() {
   }).join("");
 }
 
+function hasPendingRoomImageUploads() {
+  return Array.from(roomTable?.querySelectorAll('input[type="file"]') || [])
+    .some(input => input.files?.length);
+}
+
 async function saveRoom(id) {
   const imageInput = document.getElementById(`room-image-file-${id}`);
   const imageFiles = Array.from(imageInput?.files || []).slice(0, 5);
-  const room = {
-    name: document.getElementById(`room-name-${id}`).value.trim(),
-    price: Number(document.getElementById(`room-price-${id}`).value || 0),
-    discountPrice: Number(document.getElementById(`room-discount-price-${id}`)?.value || 0),
-    detail: document.getElementById(`room-detail-${id}`).value.trim()
-  };
+  try {
+    const room = {
+      name: document.getElementById(`room-name-${id}`).value.trim(),
+      price: Number(document.getElementById(`room-price-${id}`).value || 0),
+      discountPrice: Number(document.getElementById(`room-discount-price-${id}`)?.value || 0),
+      detail: document.getElementById(`room-detail-${id}`).value.trim()
+    };
 
-  if (imageFiles.length) {
-    const maxSize = 5 * 1024 * 1024;
-    const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
-    const uploadedImages = [];
+    if (imageFiles.length) {
+      const maxSize = 5 * 1024 * 1024;
+      const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+      const uploadedImages = [];
 
-    for (const file of imageFiles) {
-      if (file.size > maxSize) {
-        showToast("รูปภาพต้องมีขนาดไม่เกิน 5MB");
-        return;
+      for (const file of imageFiles) {
+        if (file.size > maxSize) {
+          showToast("รูปภาพต้องมีขนาดไม่เกิน 5MB");
+          return;
+        }
+
+        if (!allowedTypes.includes(file.type)) {
+          showToast("กรุณาใช้รูป JPG, PNG หรือ WEBP เท่านั้น");
+          return;
+        }
+
+        uploadedImages.push({
+          fileName: file.name,
+          mimeType: file.type,
+          base64: await fileToBase64(file)
+        });
       }
 
-      if (!allowedTypes.includes(file.type)) {
-        showToast("กรุณาใช้รูป JPG, PNG หรือ WEBP เท่านั้น");
-        return;
-      }
-
-      uploadedImages.push({
-        fileName: file.name,
-        mimeType: file.type,
-        base64: await fileToBase64(file)
-      });
+      room.imageUpload = uploadedImages[0];
+      room.galleryImageUploads = uploadedImages;
     }
 
-    room.imageUpload = uploadedImages[0];
-    room.galleryImageUploads = uploadedImages;
-  }
-
-  try {
     const result = await apiRequest({ action: "updateRoom", id, room });
     if (!result.ok) throw new Error(result.message || "บันทึกห้องไม่สำเร็จ");
+    if (imageInput) imageInput.value = "";
     await loadDashboard();
     showToast("บันทึกข้อมูลห้องแล้ว");
   } catch (error) {
     console.error(error);
-    showToast("บันทึกข้อมูลห้องไม่สำเร็จ");
+    showToast(error.message || "บันทึกข้อมูลห้องไม่สำเร็จ");
   }
 }
 
