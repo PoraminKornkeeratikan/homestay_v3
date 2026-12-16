@@ -44,15 +44,13 @@ const settingBankAccountNumber = document.getElementById("settingBankAccountNumb
 const settingPromptPayId = document.getElementById("settingPromptPayId");
 const settingPageUrl = document.getElementById("settingPageUrl");
 const settingLineQr = document.getElementById("settingLineQr");
-const settingLineQrPreview = document.getElementById("settingLineQrPreview");
 const settingContactPhone = document.getElementById("settingContactPhone");
 const settingGpsUrl = document.getElementById("settingGpsUrl");
 const settingSiteName = document.getElementById("settingSiteName");
 const settingLogoFileInput = document.getElementById("settingLogoFileInput");
-const settingLogoFileName = document.getElementById("settingLogoFileName");
-const settingLogoPreview = document.getElementById("settingLogoPreview");
 const settingPropertyPolicy = document.getElementById("settingPropertyPolicy");
 const settingPaymentNote = document.getElementById("settingPaymentNote");
+const settingHoldMinutes = document.getElementById("settingHoldMinutes");
 const settingAddonList = document.getElementById("settingAddonList");
 const addSettingAddonBtn = document.getElementById("addSettingAddonBtn");
 const settingOwnerPassword = document.getElementById("settingOwnerPassword");
@@ -64,12 +62,10 @@ const settingHeroTextPill = document.getElementById("settingHeroTextPill");
 const settingHeroTextTitle = document.getElementById("settingHeroTextTitle");
 const settingHeroTextBody = document.getElementById("settingHeroTextBody");
 const settingHeroTextImageFile = document.getElementById("settingHeroTextImageFile");
-const settingHeroTextImageName = document.getElementById("settingHeroTextImageName");
 const settingHeroCardEyebrow = document.getElementById("settingHeroCardEyebrow");
 const settingHeroCardTitle = document.getElementById("settingHeroCardTitle");
 const settingHeroCardSubtitle = document.getElementById("settingHeroCardSubtitle");
 const settingHeroCardImageFile = document.getElementById("settingHeroCardImageFile");
-const settingHeroCardImageName = document.getElementById("settingHeroCardImageName");
 
 const roomForm = document.getElementById("roomForm");
 const roomNameInput = document.getElementById("roomNameInput");
@@ -225,26 +221,7 @@ function renderOwnerImageBlock(imageUrl, altText) {
 }
 
 function getRoomGalleryImages(room = {}) {
-  const images = [];
-  const addImage = value => {
-    const url = String(value || "").trim();
-    if (url && !images.includes(url)) images.push(url);
-  };
-
-  addImage(room.image);
-
-  if (Array.isArray(room.galleryImages)) {
-    room.galleryImages.forEach(addImage);
-  } else if (typeof room.galleryImages === "string") {
-    try {
-      const parsed = JSON.parse(room.galleryImages);
-      if (Array.isArray(parsed)) parsed.forEach(addImage);
-    } catch {
-      room.galleryImages.split("|").forEach(addImage);
-    }
-  }
-
-  return images.slice(0, 5);
+  return normalizeGalleryImages(room);
 }
 
 function statusClass(status) {
@@ -270,7 +247,7 @@ async function loadDashboard(silent = false) {
       ownerCalendarDate = new Date();
     }
 
-    renderSettingsForm();
+    if (!settingsForm.dataset.edited && !settingAddonList.querySelector(".dragging")) renderSettingsForm();
     if (!hasPendingRoomImageUploads()) renderRoomTable();
     renderOwnerCalendar();
     renderDateDetails(ownerSelectedDateKey);
@@ -324,22 +301,12 @@ function renderSettingsForm() {
   settingBankAccountNumber.value = settings.bankAccountNumber.value || "";
   if (settingPromptPayId) settingPromptPayId.value = settings.promptPayId?.value || "";
   settingPageUrl.value = settings.pageUrl?.value || "";
-  settingLineQr.value = "";
-  settingLineQrPreview.hidden = !settings.lineQr?.value;
-  if (settings.lineQr?.value) settingLineQrPreview.src = settings.lineQr.value;
-  else settingLineQrPreview.removeAttribute("src");
   if (settingContactPhone) settingContactPhone.value = settings.heroContent?.contactPhone || "";
   settingGpsUrl.value = settings.gpsUrl?.value || "";
-  const currentLogoValue = settings.logoUrl?.value || "";
-  settingLogoFileInput.value = "";
-  settingLogoFileName.textContent = currentLogoValue
-    ? (settings.logoUrl?.fileName || (currentLogoValue.startsWith("data:")
-      ? "กำลังใช้โลโก้ที่อัปโหลดไว้"
-      : "กำลังใช้โลโก้ที่บันทึกไว้"))
-    : "ยังไม่ได้เลือกไฟล์";
-  clearImagePreview(settingLogoPreview);
+
   settingPropertyPolicy.value = settings.propertyPolicy?.value || "";
   if (settingPaymentNote) settingPaymentNote.value = settings.paymentNote.value || "";
+  if (settingHoldMinutes) settingHoldMinutes.value = settings.holdMinutes || 5;
   if (settingOwnerLineToId) settingOwnerLineToId.value = settings.lineToId?.value || "";
   const hero = normalizeHeroContent(settings.heroContent || {});
   if (settingHeroTextPill) settingHeroTextPill.value = hero.textPill || "";
@@ -348,11 +315,94 @@ function renderSettingsForm() {
   if (settingHeroCardEyebrow) settingHeroCardEyebrow.value = hero.cardEyebrow || "";
   if (settingHeroCardTitle) settingHeroCardTitle.value = hero.cardTitle || "";
   if (settingHeroCardSubtitle) settingHeroCardSubtitle.value = hero.cardSubtitle || "";
-  if (settingHeroTextImageFile) settingHeroTextImageFile.value = "";
-  if (settingHeroCardImageFile) settingHeroCardImageFile.value = "";
-  if (settingHeroTextImageName) settingHeroTextImageName.textContent = hero.textImage ? "กำลังใช้รูปที่บันทึกไว้" : "ยังไม่ได้เลือกรูป";
-  if (settingHeroCardImageName) settingHeroCardImageName.textContent = hero.cardImage ? "กำลังใช้รูปที่บันทึกไว้" : "ยังไม่ได้เลือกรูป";
+  for (const [input, url] of [
+    [settingLineQr, settings.lineQr?.value],
+    [settingLogoFileInput, getLogoUrl(settings)],
+    [settingHeroTextImageFile, hero.textImage || "001.jpg"],
+    [settingHeroCardImageFile, hero.cardImage || "002.jpg"]
+  ]) {
+    input.value = "";
+    input.onchange = () => renderPageMedia(input, url);
+    renderPageMedia(input, url);
+  }
 }
+
+settingsForm.addEventListener("input", () => { settingsForm.dataset.edited = "true"; });
+
+function addonDragHandle() {
+  return '<button type="button" class="addon-grip" aria-label="ลากจัดลำดับ หรือใช้ปุ่มลูกศรขึ้นลง" title="ลากเพื่อจัดลำดับ">⠿</button>';
+}
+
+settingAddonList.addEventListener("keydown", event => {
+  if (!event.target.closest(".addon-grip") || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
+  event.preventDefault();
+  const row = event.target.closest("[data-addon-row]");
+  if (event.key === "ArrowUp") row.previousElementSibling?.before(row);
+  else row.nextElementSibling?.after(row);
+  settingsForm.dataset.edited = "true";
+  event.target.focus();
+});
+
+settingAddonList.addEventListener("pointerdown", event => {
+  const grip = event.target.closest(".addon-grip");
+  if (!grip || event.button !== 0 || !event.isPrimary || settingAddonList.querySelector(".dragging")) return;
+  event.preventDefault();
+  const list = settingAddonList;
+  const row = grip.closest("[data-addon-row]");
+  const panel = list.closest(".owner-card");
+  const originalNext = row.nextElementSibling;
+  const offset = event.clientY - row.getBoundingClientRect().top;
+  const pointer = event.pointerId;
+  let y = event.clientY;
+  let frame;
+  list.setPointerCapture(pointer);
+  row.classList.add("dragging");
+
+  function place() {
+    const bounds = list.getBoundingClientRect();
+    const height = row.offsetHeight;
+    const top = Math.max(bounds.top, Math.min(bounds.bottom - height, y - offset));
+    const center = top + height / 2;
+    for (const other of Array.from(list.children)) {
+      if (other === row) continue;
+      const rect = other.getBoundingClientRect();
+      if (center < rect.top + rect.height / 2) {
+        if (other !== row.nextElementSibling) other.before(row);
+        break;
+      }
+      if (other === list.lastElementChild) other.after(row);
+    }
+    row.style.transform = "";
+    row.style.transform = "translateY(" + (top - row.getBoundingClientRect().top) + "px)";
+  }
+  function scroll() {
+    const rect = panel.getBoundingClientRect();
+    const delta = y < rect.top + 70 ? -9 : y > rect.bottom - 50 ? 9 : 0;
+    if (delta) {
+      panel.scrollTop += delta;
+      place();
+    }
+    frame = requestAnimationFrame(scroll);
+  }
+  function move(e) {
+    if (e.pointerId !== pointer) return;
+    y = e.clientY;
+    place();
+  }
+  function finish(e) {
+    if (e.pointerId !== pointer) return;
+    cancelAnimationFrame(frame);
+    list.removeEventListener("pointermove", move);
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) list.removeEventListener(type, finish);
+    row.classList.remove("dragging");
+    row.style.transform = "";
+    if (e.type !== "pointerup") list.insertBefore(row, originalNext);
+    else if (row.nextElementSibling !== originalNext) settingsForm.dataset.edited = "true";
+  }
+  list.addEventListener("pointermove", move);
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) list.addEventListener(type, finish);
+  frame = requestAnimationFrame(scroll);
+});
 
 function renderAddonSettingsForm() {
   if (!settingAddonList) return;
@@ -376,6 +426,7 @@ function renderAddonSettingsForm() {
         <input type="checkbox" data-addon-active ${item.active !== false ? "checked" : ""} />
         เปิดใช้
       </label>
+      ${addonDragHandle()}
       <button type="button" class="setting-addon-remove" onclick="removeSettingAddonRow(this)">ลบ</button>
     </div>
   `).join("");
@@ -404,13 +455,16 @@ function addSettingAddonRow() {
       <input type="checkbox" data-addon-active checked />
       เปิดใช้
     </label>
-    <button type="button" class="setting-addon-remove" onclick="removeSettingAddonRow(this)">ลบ</button>
+    ${addonDragHandle()}
+      <button type="button" class="setting-addon-remove" onclick="removeSettingAddonRow(this)">ลบ</button>
   `;
+  settingsForm.dataset.edited = "true";
   settingAddonList.appendChild(row);
   row.querySelector("[data-addon-name]")?.focus();
 }
 
 function removeSettingAddonRow(button) {
+  settingsForm.dataset.edited = "true";
   button?.closest("[data-addon-row]")?.remove();
 }
 
@@ -550,6 +604,7 @@ async function saveSettings(event) {
     pageUrl: { label: "ลิงก์เพจ", value: settingPageUrl.value.trim() },
     gpsUrl: { label: "ลิงก์ GPS", value: settingGpsUrl.value.trim() },
     paymentNote: { label: "หมายเหตุชำระเงิน", value: settingPaymentNote?.value.trim() || "" },
+    holdMinutes: Math.min(120, Math.max(1, Math.round(Number(settingHoldMinutes?.value)) || 5)),
     propertyPolicy: { label: "นโยบายที่พัก", value: settingPropertyPolicy.value.trim() }
   };
 
@@ -569,6 +624,7 @@ async function saveSettings(event) {
     }
     const result = await apiRequest({ action: "updateSettings", settings: newSettings });
     if (!result.ok) throw new Error(result.message || "บันทึกไม่สำเร็จ");
+    delete settingsForm.dataset.edited;
     settings = normalizeSettings(result.data || newSettings);
     applyBrandAssets(settings);
     renderSettingsForm();
@@ -646,20 +702,29 @@ function fileToBase64(file) {
 }
 
 function updateRoomImageChoiceState() {
-  const files = Array.from(roomImageFileInput.files || []).slice(0, 5);
+  const files = Array.from(roomImageFileInput.files || []);
   roomImageFileName.textContent = files.length ? `${files.length} รูปที่เลือก` : "ยังไม่ได้เลือกไฟล์";
+  if (files.length > ROOM_PHOTO_LIMIT) roomImageFileName.textContent = "เลือกได้สูงสุด 10 รูป กรุณาเลือกใหม่";
   updateImagePreview(roomImageFileInput, roomImagePreview);
 }
 
-function updateLogoChoiceState() {
-  const file = settingLogoFileInput.files && settingLogoFileInput.files[0];
-  settingLogoFileName.textContent = file ? file.name : (settings.logoUrl?.value ? "กำลังใช้โลโก้ที่บันทึกไว้" : "ยังไม่ได้เลือกไฟล์");
-  updateImagePreview(settingLogoFileInput, settingLogoPreview);
-}
-
-function updateHeroImageChoiceState(input, label, currentValue) {
-  const file = input?.files && input.files[0];
-  if (label) label.textContent = file ? file.name : (currentValue ? "กำลังใช้รูปที่บันทึกไว้" : "ยังไม่ได้เลือกรูป");
+function renderPageMedia(input, savedUrl) {
+  const box = input.closest(".page-media");
+  const image = box.querySelector("img");
+  const name = box.querySelector(".media-name");
+  const file = input.files[0];
+  const saved = savedUrl?.value || savedUrl;
+  image.onerror = () => {
+    image.classList.add("hidden");
+    name.textContent = "แสดงตัวอย่างไม่ได้ กรุณาตรวจสอบรูป";
+  };
+  updateImagePreview(input, image);
+  if (!file && saved) {
+    image.src = saved;
+    image.classList.remove("hidden");
+  }
+  name.textContent = file ? file.name + " · ยังไม่บันทึก" : saved ? "รูปที่ใช้อยู่" : "ยังไม่มีรูป";
+  box.querySelector("strong").textContent = file || saved ? "เปลี่ยนรูป" : "เลือกรูป";
 }
 
 function clearImagePreview(preview) {
@@ -685,58 +750,85 @@ function updateImagePreview(input, preview) {
   preview.classList.remove("hidden");
 }
 
+const ROOM_UPLOAD_BYTES = 5 * 1024 * 1024;
+const ROOM_SOURCE_BYTES = 25 * 1024 * 1024;
+
+async function shrinkRoomPhoto(file) {
+  const url = URL.createObjectURL(file);
+  const image = new Image();
+  const canvas = document.createElement("canvas");
+  try {
+    image.src = url;
+    await image.decode();
+    const edge = Math.max(image.naturalWidth, image.naturalHeight);
+    for (const limit of [2560, 2048, 1600]) {
+      const scale = Math.min(1, limit / edge);
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      const context = canvas.getContext("2d");
+      context.fillStyle = "#fff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.9));
+      if (blob && blob.size <= ROOM_UPLOAD_BYTES) return blob;
+    }
+  } catch {
+    throw new Error("อ่านรูป " + file.name + " ไม่สำเร็จ กรุณาเลือกรูปอื่น");
+  } finally {
+    canvas.width = canvas.height = 0;
+    image.removeAttribute("src");
+    URL.revokeObjectURL(url);
+  }
+  throw new Error("ย่อรูป " + file.name + " ไม่สำเร็จ กรุณาเลือกรูปอื่น");
+}
+
+async function prepareRoomPhotos(files) {
+  for (const file of files) {
+    if (file.size > ROOM_SOURCE_BYTES) throw new Error(file.name + " เกิน 25 MB ต่อรูป");
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      throw new Error("กรุณาใช้รูป JPG, PNG หรือ WEBP เท่านั้น");
+    }
+  }
+  const uploads = [];
+  for (const file of files) {
+    const photo = file.size > ROOM_UPLOAD_BYTES ? await shrinkRoomPhoto(file) : file;
+    uploads.push({
+      fileName: photo === file ? file.name : file.name.replace(/\.[^.]+$/, "") + ".jpg",
+      mimeType: photo.type,
+      base64: await fileToBase64(photo)
+    });
+  }
+  return uploads;
+}
+
 async function createRoom(event) {
   event.preventDefault();
 
   const imageUrl = roomImageInput.value.trim();
-  const imageFiles = Array.from(roomImageFileInput.files || []).slice(0, 5);
+  const imageFiles = Array.from(roomImageFileInput.files || []);
 
+  if (imageFiles.length > ROOM_PHOTO_LIMIT) return showToast("เลือกได้สูงสุด 10 รูปต่อห้อง");
   if (!imageFiles.length) {
     showToast("กรุณาอัปโหลดรูปห้องพัก");
     return;
   }
 
-  let uploadedImages = [];
-
-  if (imageFiles.length) {
-    const maxSize = 5 * 1024 * 1024;
-    const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
-
-    for (const file of imageFiles) {
-      if (file.size > maxSize) {
-        showToast("รูปภาพต้องมีขนาดไม่เกิน 5MB");
-        return;
-      }
-
-      if (!allowedTypes.includes(file.type)) {
-        showToast("กรุณาใช้รูป JPG, PNG หรือ WEBP เท่านั้น");
-        return;
-      }
-
-      uploadedImages.push({
-        fileName: file.name,
-        mimeType: file.type,
-        base64: await fileToBase64(file)
-      });
-    }
-  }
-
-  const room = {
-    name: roomNameInput.value.trim(),
-    price: Number(roomPriceInput.value || 0),
-    detail: roomDetailInput.value.trim(),
-    image: imageUrl,
-    imageUpload: uploadedImages[0] || null,
-    galleryImageUploads: uploadedImages,
-    active: true
-  };
-
-  if (!room.name) {
-    showToast("กรุณากรอกชื่อห้อง");
-    return;
-  }
-
+  const name = roomNameInput.value.trim();
+  if (!name) return showToast("กรุณากรอกชื่อห้อง");
+  const submit = roomForm.querySelector('button[type="submit"]');
+  if (submit.disabled) return;
+  submit.disabled = true;
+  submit.textContent = "กำลังบันทึก…";
   try {
+    const room = {
+      name,
+      price: Number(roomPriceInput.value || 0),
+      detail: roomDetailInput.value.trim(),
+      image: imageUrl,
+      active: true
+    };
+    room.galleryImageUploads = await prepareRoomPhotos(imageFiles);
+    room.imageUpload = room.galleryImageUploads[0];
     const result = await apiRequest({ action: "createRoom", room });
     if (!result.ok) throw new Error(result.message || "เพิ่มห้องไม่สำเร็จ");
     roomForm.reset();
@@ -747,56 +839,35 @@ async function createRoom(event) {
   } catch (error) {
     console.error(error);
     showToast(error.message || "เพิ่มห้องพักไม่สำเร็จ");
+  } finally {
+    submit.disabled = false;
+    submit.textContent = "เพิ่มห้องพัก";
   }
 }
 
-function renderRoomTable() {
-  if (!rooms.length) {
-    roomTable.innerHTML = `<tr><td colspan="6" class="empty">ยังไม่มีห้องพัก</td></tr>`;
-    return;
-  }
-
-  roomTable.innerHTML = rooms.map(room => `
-    <tr>
-      <td>
-        <input class="inline-input" id="room-name-${room.id}" value="${escapeHtml(room.name)}" />
-      </td>
-      <td>
-        <input class="inline-input" type="number" id="room-price-${room.id}" value="${Number(room.price || 0)}" />
-      </td>
-      <td class="room-detail-owner-cell">
-        <textarea class="inline-input inline-textarea" id="room-detail-${room.id}" rows="6">${escapeHtml(room.detail || "")}</textarea>
-      </td>
-      <td class="room-image-owner-cell">
-        ${renderOwnerImageBlock(room.image || "", room.name)}
-        <label class="inline-file-box" for="room-image-file-${room.id}">
-          <input type="file" id="room-image-file-${room.id}" accept="image/jpeg,image/png,image/webp" multiple onchange="updateRoomTableFileName('${room.id}')" />
-          <span>อัปโหลดรูปใหม่</span>
-          <small id="room-image-file-name-${room.id}">ยังไม่ได้เลือกไฟล์</small>
-          <img class="upload-preview table-upload-preview hidden" id="room-image-preview-${room.id}" alt="ตัวอย่างรูปใหม่" />
-        </label>
-      </td>
-      <td>
-        <span class="status ${isRoomOpenOnDate(room, toDateKey(new Date())) ? "confirmed" : "cancelled"}">${roomStatusText(room)}</span>
-      </td>
-      <td>
-        <div class="action-row">
-          <button data-room-id="${escapeHtml(room.id)}" onclick="saveRoom(this.dataset.roomId)">บันทึก</button>
-          <button data-room-id="${escapeHtml(room.id)}" onclick="toggleRoom(this.dataset.roomId, ${isRoomOpenOnDate(room, toDateKey(new Date())) ? "false" : "true"})">${isRoomOpenOnDate(room, toDateKey(new Date())) ? "ปิด" : "เปิด"}</button>
-          <button class="danger-btn" data-room-id="${escapeHtml(room.id)}" onclick="deleteRoom(this.dataset.roomId)">ลบ</button>
-        </div>
-      </td>
-    </tr>
-  `).join("");
-}
-
-function updateRoomTableFileName(id) {
+function updateRoomTableFileName(id, coverOnly = false, append = false) {
   const input = document.getElementById(`room-image-file-${id}`);
   const label = document.getElementById(`room-image-file-name-${id}`);
   const preview = document.getElementById(`room-image-preview-${id}`);
-  const files = Array.from(input?.files || []).slice(0, 5);
+  const cover = document.getElementById(`room-cover-${id}`);
+  const extra = document.getElementById(`room-extra-${id}`);
+  const selected = append ? extra : coverOnly ? cover : input;
+  if (!selected.files.length) return;
+  for (const field of [input, cover, extra]) {
+    if (field && field !== selected) field.value = "";
+  }
+  const files = selected.files;
+  const previous = getRoomGalleryImages(rooms.find(item => String(item.id) === String(id))).length;
+  const total = append ? previous + files.length : coverOnly ? Math.max(previous, 1) : files.length;
+  const card = selected.closest(".room-owner-card");
+  card.querySelector(".room-gallery-count").textContent = total + " / 10 รูป";
+  card.querySelector(".room-save-status").textContent = total > ROOM_PHOTO_LIMIT
+    ? "รวมแล้วเกิน 10 รูป กรุณาเลือกใหม่" : "";
   if (label) label.textContent = files.length ? `${files.length} รูปที่เลือก` : "ยังไม่ได้เลือกไฟล์";
-  updateImagePreview(input, preview);
+  if (append) label.textContent = "เพิ่ม " + files.length + " รูป";
+  if (coverOnly) label.textContent = "เปลี่ยนเฉพาะรูปปก";
+  updateImagePreview(selected, preview);
+  updateImagePreview(append ? null : selected, document.getElementById(`cover-preview-${id}`));
 }
 
 function renderRoomTable() {
@@ -807,14 +878,22 @@ function renderRoomTable() {
 
   const todayKey = toDateKey(new Date());
 
-  roomTable.innerHTML = rooms.map(room => {
+  roomTable.innerHTML = rooms.map(room => renderRoomCard(room, todayKey)).join("");
+}
+
+function renderRoomCard(room, todayKey) {
     const isOpen = isRoomOpenOnDate(room, todayKey);
     const closedUntil = String(room.closedUntil || "").trim();
 
     return `
       <article class="room-owner-card ${isOpen ? "" : "is-closed"}">
         <div class="room-owner-media">
+          <input hidden type="file" id="room-cover-${room.id}" accept="image/jpeg,image/png,image/webp" onchange="updateRoomTableFileName('${room.id}', true)" />
+          <button type="button" class="edit-cover" onclick="document.getElementById('room-cover-${room.id}').click()">
+          <img class="cover-preview hidden" id="cover-preview-${room.id}" alt="ตัวอย่างรูปปก" />
+          <span>เปลี่ยนรูปปก</span>
           ${renderOwnerImageBlock(room.image || "", room.name)}
+          </button>
         </div>
 
         <div class="room-owner-main">
@@ -824,7 +903,7 @@ function renderRoomTable() {
               <input class="inline-input room-title-input" id="room-name-${room.id}" value="${escapeHtml(room.name)}" />
             </div>
             <label class="room-owner-field price-field room-top-price-field">
-              <span>เธฃเธฒเธเธฒ / เธเธทเธ</span>
+              <span>ราคา / คืน</span>
               <input class="inline-input" type="number" id="room-price-${room.id}" value="${Number(room.price || 0)}" />
             </label>
             <label class="room-owner-field discount-field room-top-discount-field">
@@ -835,10 +914,7 @@ function renderRoomTable() {
           </div>
 
           <div class="room-owner-fields">
-            <label class="room-owner-field price-field old-price-field">
-              <span>ราคา / คืน</span>
-              <input class="inline-input" type="number" id="room-price-${room.id}" value="${Number(room.price || 0)}" />
-            </label>
+
 
             <label class="room-owner-field detail-field">
               <span>รายละเอียด</span>
@@ -849,16 +925,20 @@ function renderRoomTable() {
               <span>รูปภาพ</span>
               <label class="inline-file-box" for="room-image-file-${room.id}">
                 <input type="file" id="room-image-file-${room.id}" accept="image/jpeg,image/png,image/webp" multiple onchange="updateRoomTableFileName('${room.id}')" />
-                <span>อัปโหลดรูปใหม่</span>
+                <span>เปลี่ยนรูปทั้งชุด</span>
                 <small id="room-image-file-name-${room.id}">ยังไม่ได้เลือกไฟล์</small>
                 <img class="upload-preview table-upload-preview hidden" id="room-image-preview-${room.id}" alt="ตัวอย่างรูปใหม่" />
               </label>
-              <div class="room-gallery-count">${getRoomGalleryImages(room).length} / 5 photos</div>
+              <input type="file" hidden multiple id="room-extra-${room.id}" accept="image/jpeg,image/png,image/webp" onchange="updateRoomTableFileName('${room.id}', false, true)" />
+              ${getRoomGalleryImages(room).length < ROOM_PHOTO_LIMIT ? `<button type="button" class="ghost-btn" onclick="document.getElementById('room-extra-${room.id}').click()">+ เพิ่มรูป</button>` : ""}
+              <div class="room-gallery-count">${getRoomGalleryImages(room).length} / 10 รูป</div>
+              <small>สูงสุด 25 MB ต่อรูป · ย่อรูปให้อัตโนมัติ</small>
             </div>
           </div>
 
           ${closedUntil && !isOpen ? `<div class="room-closed-note">ปิดการจองถึง ${formatThaiDate(closedUntil)}</div>` : ""}
 
+          <div class="room-save-status" role="status"></div>
           <div class="room-card-actions">
             <button type="button" class="save-room-btn" data-room-id="${escapeHtml(room.id)}" onclick="saveRoom(this.dataset.roomId)">บันทึก</button>
             <button type="button" class="toggle-room-btn ${isOpen ? "close-mode" : "open-mode"}" data-room-id="${escapeHtml(room.id)}" onclick="${isOpen ? "openRoomCloseModal(this.dataset.roomId)" : "toggleRoom(this.dataset.roomId, true)"}">
@@ -869,18 +949,40 @@ function renderRoomTable() {
         </div>
       </article>
     `;
-  }).join("");
 }
 
 function hasPendingRoomImageUploads() {
   return Array.from(roomTable?.querySelectorAll('input[type="file"]') || [])
-    .some(input => input.files?.length);
+    .some(input => input.files?.length) || Boolean(roomTable?.querySelector?.(".room-owner-card[data-edited]"));
 }
 
+roomTable.addEventListener("input", event => {
+  const card = event.target.closest(".room-owner-card");
+  if (!card) return;
+  card.dataset.edited = "true";
+  card.querySelector(".room-save-status").textContent = "";
+});
+
 async function saveRoom(id) {
-  const imageInput = document.getElementById(`room-image-file-${id}`);
-  const imageFiles = Array.from(imageInput?.files || []).slice(0, 5);
+  const card = document.getElementById(`room-name-${id}`).closest(".room-owner-card");
+  const button = card.querySelector(".save-room-btn");
+  if (button.disabled) return;
+  const status = card.querySelector(".room-save-status");
+  card.dataset.edited = "true";
+  button.textContent = "กำลังบันทึก…";
+  card.querySelectorAll("input, textarea, button").forEach(control => control.disabled = true);
+  status.textContent = "";
   try {
+    const imageInput = document.getElementById(`room-image-file-${id}`);
+    const coverInput = document.getElementById(`room-cover-${id}`);
+    const coverOnly = Boolean(coverInput?.files.length);
+    const extra = document.getElementById(`room-extra-${id}`);
+    const append = Boolean(extra.files.length);
+    const imageFiles = Array.from((append ? extra : coverOnly ? coverInput : imageInput).files);
+    const previous = getRoomGalleryImages(rooms.find(item => String(item.id) === String(id)));
+    if (imageFiles.length + (append ? previous.length : 0) > ROOM_PHOTO_LIMIT) {
+      throw new Error("เลือกได้สูงสุด 10 รูปต่อห้อง");
+    }
     const room = {
       name: document.getElementById(`room-name-${id}`).value.trim(),
       price: Number(document.getElementById(`room-price-${id}`).value || 0),
@@ -889,40 +991,41 @@ async function saveRoom(id) {
     };
 
     if (imageFiles.length) {
-      const maxSize = 5 * 1024 * 1024;
-      const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
-      const uploadedImages = [];
-
-      for (const file of imageFiles) {
-        if (file.size > maxSize) {
-          showToast("รูปภาพต้องมีขนาดไม่เกิน 5MB");
-          return;
-        }
-
-        if (!allowedTypes.includes(file.type)) {
-          showToast("กรุณาใช้รูป JPG, PNG หรือ WEBP เท่านั้น");
-          return;
-        }
-
-        uploadedImages.push({
-          fileName: file.name,
-          mimeType: file.type,
-          base64: await fileToBase64(file)
-        });
-      }
-
+      const uploadedImages = await prepareRoomPhotos(imageFiles);
       room.imageUpload = uploadedImages[0];
-      room.galleryImageUploads = uploadedImages;
+      if (coverOnly) {
+        room.galleryImages = previous.slice(1);
+      } else {
+        if (append) {
+          room.appendPhotos = true;
+          room.galleryImages = previous;
+        }
+        room.galleryImageUploads = uploadedImages;
+      }
     }
 
     const result = await apiRequest({ action: "updateRoom", id, room });
     if (!result.ok) throw new Error(result.message || "บันทึกห้องไม่สำเร็จ");
-    if (imageInput) imageInput.value = "";
-    await loadDashboard();
+    clearImagePreview(document.getElementById(`cover-preview-${id}`));
+    clearImagePreview(document.getElementById(`room-image-preview-${id}`));
+    if (result.data?.id) {
+      rooms = rooms.map(item => String(item.id) === String(id) ? result.data : item);
+      card.outerHTML = renderRoomCard(result.data, toDateKey(new Date()));
+    } else {
+      delete card.dataset.edited;
+      if (coverInput) coverInput.value = "";
+      extra.value = "";
+      imageInput.value = "";
+    }
     showToast("บันทึกข้อมูลห้องแล้ว");
+    await loadDashboard(true);
   } catch (error) {
     console.error(error);
-    showToast(error.message || "บันทึกข้อมูลห้องไม่สำเร็จ");
+    status.textContent = "บันทึกไม่สำเร็จ — " + (error.message || "กรุณาลองอีกครั้ง");
+    showToast(status.textContent);
+  } finally {
+    button.textContent = "บันทึก";
+    card.querySelectorAll("input, textarea, button").forEach(control => control.disabled = false);
   }
 }
 
@@ -1288,6 +1391,105 @@ function getBookingAddonItems(booking = {}) {
   return fallback;
 }
 
+function editAddonButton(booking) {
+  if (!booking || isCancelledBooking(booking)) return "";
+  return `<button type="button" class="edit-booking-addons" data-booking-id="${escapeHtml(booking.id)}"
+    onclick="openBookingAddons(this.dataset.bookingId)">แก้บริการเสริม</button>`;
+}
+
+function bookingAddonChoices(booking, catalog) {
+  const items = getBookingAddonItems(booking);
+  for (const service of catalog) {
+    if (service.active && !items.some(item => item.id === service.id)) {
+      items.push({ ...service, qty: 0 });
+    }
+  }
+  return items;
+}
+
+function openBookingAddons(id) {
+  const booking = cachedBookings.find(item => String(item.id) === id);
+  if (!booking || isCancelledBooking(booking)) return showToast("ไม่พบรายการจองที่แก้ไขได้");
+  const items = bookingAddonChoices(booking, normalizeAddonItems(settings.addons?.items, settings));
+  if (!items.length) return showToast("กรุณาเปิดบริการเสริมในการตั้งค่าก่อน");
+  const dialog = document.createElement("dialog");
+  dialog.className = "booking-addon-editor";
+  dialog.setAttribute("aria-labelledby", "addon-editor-title");
+  dialog.innerHTML = `
+    <form>
+      <h3 id="addon-editor-title">แก้บริการเสริม</h3>
+      <p>${escapeHtml(booking.roomName)} · ${escapeHtml(booking.bookingCode)}<br>${escapeHtml(booking.name)} · ${formatThaiDate(booking.checkIn)}</p>
+      <div class="addon-edit-list">
+        ${items.map((item, index) => `
+          <div class="addon-edit-line">
+            <div><strong>${escapeHtml(item.name)}</strong><small>${formatMoney(item.price)} / ${escapeHtml(item.unit)}</small></div>
+            <button type="button" data-step="-1" aria-label="ลด ${escapeHtml(item.name)}">−</button>
+            <input type="number" inputmode="numeric" min="0" step="1" required value="${item.qty}" aria-label="จำนวน ${escapeHtml(item.name)}">
+            <button type="button" data-step="1" aria-label="เพิ่ม ${escapeHtml(item.name)}">+</button>
+          </div>`).join("")}
+      </div>
+      <small>ใส่ 0 เพื่อลบออกจากรายการจอง</small>
+      <output aria-live="polite"></output>
+      <small>การแก้ไขนี้ไม่เปลี่ยนสถานะการชำระเงิน กรุณาตรวจสอบส่วนต่างกับลูกค้า</small>
+      <div role="alert"></div>
+      <footer><button type="button" class="ghost-btn">ยกเลิก</button><button type="submit">บันทึก</button></footer>
+    </form>`;
+  document.body.append(dialog);
+  const form = dialog.querySelector("form");
+  const inputs = Array.from(form.querySelectorAll("input"));
+  const save = form.querySelector('[type="submit"]');
+  const alert = form.querySelector('[role="alert"]');
+  const output = form.querySelector("output");
+  const current = () => items.map((item, i) => ({ ...item, qty: inputs[i].valueAsNumber }));
+  function refresh() {
+    alert.textContent = "";
+    save.disabled = true;
+    output.textContent = "";
+    if (!form.checkValidity()) return;
+    try {
+      const next = bookingAddonUpdate(booking, current());
+      const old = Number(booking.grandTotal ?? booking.total);
+      const difference = Math.round((next.grandTotal - old) * 100) / 100;
+      output.innerHTML = `บริการเสริม ${formatMoney(next.addonTotal)} · ยอดเดิม ${formatMoney(old)}
+        <strong>ยอดใหม่ ${formatMoney(next.grandTotal)}</strong>
+        ${difference ? (difference > 0 ? "เพิ่มขึ้น " : "ลดลง ") + formatMoney(Math.abs(difference)) : "ยอดรวมเท่าเดิม"}`;
+      save.disabled = !inputs.some((input, i) => input.valueAsNumber !== items[i].qty);
+    } catch (error) {
+      alert.textContent = error.message;
+    }
+  }
+  form.oninput = refresh;
+  form.querySelectorAll("[data-step]").forEach(button => {
+    button.onclick = () => {
+      const input = button.parentElement.querySelector("input");
+      input.value = Math.max(0, Number(input.value) + Number(button.dataset.step));
+      refresh();
+    };
+  });
+  form.querySelector(".ghost-btn").onclick = () => dialog.close();
+  dialog.onclose = () => dialog.remove();
+  dialog.oncancel = event => { if (form.inert) event.preventDefault(); };
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (form.inert || save.disabled) return;
+    form.inert = true;
+    save.textContent = "กำลังบันทึก…";
+    try {
+      const result = await apiRequest({ action: "updateBookingAddons", booking, items: current() });
+      if (!result.ok) throw new Error(result.message || "บันทึกไม่สำเร็จ");
+      dialog.close();
+      await loadDashboard(true);
+      showToast("บันทึกบริการเสริมแล้ว");
+    } catch (error) {
+      alert.textContent = error.message;
+      form.inert = false;
+      save.textContent = "บันทึก";
+    }
+  };
+  refresh();
+  dialog.showModal();
+}
+
 function getBookingAddonLines(booking = {}) {
   return getBookingAddonItems(booking).map(item => {
     const qtyText = Number(item.qty || 0) > 1 ? ` ${item.qty} ${item.unit || "รายการ"}` : "";
@@ -1389,6 +1591,7 @@ function renderDateDetails(dateKey) {
 
     return `
       <article class="date-room-card ${isBooked ? "is-booked" : "is-available"}">
+        ${isBooked ? '<span class="date-room-ribbon">จองแล้ว</span>' : ""}
         <header class="date-room-card-head">
           <h4>${escapeHtml(room.name || "บ้านพัก")}</h4>
           <p>ราคาห้อง ${formatMoney(displayedRoomPrice)}</p>
@@ -1411,6 +1614,7 @@ function renderDateDetails(dateKey) {
           <b>${formatMoney(isBooked ? booking.addonTotal || 0 : 0)}</b>
         </div>
 
+        ${editAddonButton(booking)}
         <footer class="date-room-total">
           <div>
             <span>ยอดรวม</span>
@@ -1611,6 +1815,7 @@ function renderBookingTable() {
               <b>${addonLines.length ? escapeHtml(addonLines.join(", ")) : "ไม่มี"}</b>
             </span>
             <span class="booking-grand-line"><em>ยอดรวม</em><b>${formatMoney(grandTotal)}</b></span>
+            ${editAddonButton(booking)}
           </div>
         </td>
         <td class="booking-payment-cell">
@@ -1730,9 +1935,6 @@ settingSiteName.addEventListener("input", () => {
   const suffix = document.body?.dataset?.pageTitleSuffix || "";
   document.title = suffix ? `${previewName} - ${suffix}` : previewName;
 });
-settingLogoFileInput.addEventListener("change", updateLogoChoiceState);
-settingHeroTextImageFile?.addEventListener("change", () => updateHeroImageChoiceState(settingHeroTextImageFile, settingHeroTextImageName, settings.heroContent?.textImage));
-settingHeroCardImageFile?.addEventListener("change", () => updateHeroImageChoiceState(settingHeroCardImageFile, settingHeroCardImageName, settings.heroContent?.cardImage));
 addSettingAddonBtn?.addEventListener("click", addSettingAddonRow);
 settingMookataPrice?.addEventListener("input", () => syncLegacyAddonPrice("mookata", settingMookataPrice.value));
 settingExtraBedPrice?.addEventListener("input", () => syncLegacyAddonPrice("extra_bed", settingExtraBedPrice.value));

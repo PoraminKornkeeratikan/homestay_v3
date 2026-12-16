@@ -171,26 +171,7 @@ function roomSafeId(room = {}) {
 }
 
 function getRoomGalleryImages(room = {}) {
-  const images = [];
-  const addImage = value => {
-    const url = String(value || "").trim();
-    if (url && !images.includes(url)) images.push(url);
-  };
-
-  addImage(room.image);
-
-  if (Array.isArray(room.galleryImages)) {
-    room.galleryImages.forEach(addImage);
-  } else if (typeof room.galleryImages === "string") {
-    try {
-      const parsed = JSON.parse(room.galleryImages);
-      if (Array.isArray(parsed)) parsed.forEach(addImage);
-    } catch {
-      room.galleryImages.split("|").forEach(addImage);
-    }
-  }
-
-  return images.slice(0, 5);
+  return normalizeGalleryImages(room);
 }
 
 function ensureRoomDetailModal() {
@@ -224,6 +205,60 @@ function ensureRoomDetailModal() {
   return modal;
 }
 
+function renderRoomPhotos(container, images, name, initial = 0) {
+  const full = container.tagName === "DIALOG";
+  container.innerHTML = `
+    <div class="photo-track">
+      ${images.map((url, i) => `
+        <button type="button" class="room-detail-gallery-item" aria-label="${full ? "ปิดภาพเต็มจอ" : "ดูภาพเต็มจอ"} ${i + 1}">
+          <img src="${escapeHtml(url)}" alt="${escapeHtml(name)} ${i + 1}" referrerpolicy="no-referrer">
+        </button>`).join("")}
+    </div>
+    <span class="photo-index" aria-live="polite"></span>
+    <div class="photo-dots" ${images.length === 1 ? "hidden" : ""}>
+      ${images.map((_, i) => `<button type="button" aria-label="รูปที่ ${i + 1}"></button>`).join("")}
+    </div>
+    ${full ? '<button type="button" class="photo-close" aria-label="ปิดภาพเต็มจอ">×</button>' : ""}
+  `;
+  const track = container.querySelector(".photo-track");
+  const dots = container.querySelector(".photo-dots").children;
+  const counter = container.querySelector(".photo-index");
+  let active = initial;
+  function indicate(index) {
+    active = index;
+    counter.textContent = (index + 1) + " / " + images.length;
+    Array.from(dots).forEach((dot, i) => dot.setAttribute("aria-current", String(index === i)));
+  }
+  function go(index) {
+    track.scrollLeft = index * track.clientWidth;
+    indicate(index);
+  }
+  track.onscroll = () => {
+    if (!track.clientWidth) return;
+    const index = Math.round(track.scrollLeft / track.clientWidth);
+    if (index !== active) indicate(Math.max(0, Math.min(images.length - 1, index)));
+  };
+  Array.from(dots).forEach((dot, i) => dot.onclick = () => go(i));
+  Array.from(track.children).forEach((slide, i) => {
+    slide.onclick = () => {
+      if (full) return container.close();
+      const dialog = document.createElement("dialog");
+      dialog.className = "photo-viewer";
+      dialog.setAttribute("aria-label", name);
+      document.body.append(dialog);
+      dialog.showModal();
+      const getIndex = renderRoomPhotos(dialog, images, name, i);
+      dialog.onclose = () => {
+        go(getIndex());
+        dialog.remove();
+      };
+    };
+  });
+  if (full) container.querySelector(".photo-close").onclick = () => container.close();
+  go(initial);
+  return () => active;
+}
+
 function openRoomDetailModal(safeId) {
   const room = activeRooms().find(item => roomSafeId(item) === safeId);
   if (!room) return;
@@ -234,13 +269,12 @@ function openRoomDetailModal(safeId) {
 
   document.getElementById("roomDetailModalTitle").textContent = room.name;
   document.getElementById("roomDetailModalText").innerHTML = escapeHtml(detail).replace(/\r?\n/g, "<br>");
-  document.getElementById("roomDetailGallery").innerHTML = images.length
-    ? images.map((image, index) => `
-        <figure class="room-detail-gallery-item">
-          <img src="${escapeHtml(image)}" alt="${escapeHtml(room.name)} ${index + 1}" loading="lazy" referrerpolicy="no-referrer" />
-        </figure>
-      `).join("")
-    : `<div class="room-detail-gallery-empty">ยังไม่มีรูปเพิ่มเติม</div>`;
+  const gallery = document.getElementById("roomDetailGallery");
+  if (images.length) {
+    renderRoomPhotos(gallery, images, room.name);
+  } else {
+    gallery.innerHTML = '<div class="room-detail-gallery-empty">ยังไม่มีรูปเพิ่มเติม</div>';
+  }
 
   document.getElementById("roomDetailBookBtn").onclick = () => {
     closeRoomDetailModal();
@@ -258,7 +292,7 @@ function closeRoomDetailModal() {
 }
 
 document.addEventListener("keydown", event => {
-  if (event.key === "Escape") closeRoomDetailModal();
+  if (event.key === "Escape" && !document.querySelector(".photo-viewer[open]")) closeRoomDetailModal();
 });
 
 function renderImageBlock(imageUrl, altText, className = "room-img") {
@@ -351,6 +385,7 @@ async function loadBootstrap() {
     renderRooms();
     renderSettings();
     showPolicyModal();
+    stay.init(payload.homestay?.id || result.homestay?.id).then(renderCalendar).catch(console.error);
 
     if (isGoogleSheetReady) {
       setSyncStatus("connected", "กำลังใช้งาน");
@@ -410,6 +445,7 @@ function renderRooms() {
 }
 
 function selectRoom(roomId) {
+  if (stay.token) { showToast("กรุณายกเลิกการล็อกห้องก่อนเปลี่ยนห้อง"); return; }
   selectedRoomId = roomId;
   roomType.value = roomId;
   const room = selectedRoom();
@@ -467,13 +503,18 @@ function isCancelledBooking(booking) {
 
 function getBookedDateSet(roomId) {
   const booked = new Set();
+  // stay.slots comes from the server (bookings + live holds); fall back to the loaded list until it arrives.
+  const live = typeof stay !== "undefined" ? stay.slots : null;
+  const ranges = live
+    ? live.filter(slot => String(slot.room_id) === String(roomId))
+        .map(slot => ({ checkIn: slot.check_in, checkOut: slot.check_out }))
+    : bookings.filter(booking => {
+        const sameRoom = String(booking.roomId) === String(roomId);
+        const activeBooking = !isCancelledBooking(booking);
+        return sameRoom && activeBooking && booking.checkIn && booking.checkOut;
+      });
 
-  bookings
-    .filter(booking => {
-      const sameRoom = String(booking.roomId) === String(roomId);
-      const activeBooking = !isCancelledBooking(booking);
-      return sameRoom && activeBooking && booking.checkIn && booking.checkOut;
-    })
+  ranges
     .forEach(booking => {
       const start = fromDateKey(booking.checkIn);
       const end = fromDateKey(booking.checkOut);
@@ -508,7 +549,35 @@ function hasBookedInRange(startKey, endKey) {
   return false;
 }
 
+let pickingDeparture = false;
+const pickArrival = document.getElementById("pickArrival");
+const pickDeparture = document.getElementById("pickDeparture");
+const nightMinus = document.getElementById("nightMinus");
+const nightPlus = document.getElementById("nightPlus");
+const guestCount = document.getElementById("guestCount");
+const guestMinus = document.getElementById("guestMinus");
+
+function editStayDate(departure) {
+  pickingDeparture = departure;
+  const key = departure ? checkOut.value : checkIn.value;
+  if (key) calendarDate = fromDateKey(key);
+  renderCalendar();
+}
+
+pickArrival.onclick = () => editStayDate(false);
+pickDeparture.onclick = () => editStayDate(true);
+nightMinus.onclick = () => changeDeparture(addDaysKey(checkOut.value, -1));
+nightPlus.onclick = () => changeDeparture(addDaysKey(checkOut.value, 1));
+guestMinus.onclick = () => { guestCount.stepDown(); updateGuestButtons(); };
+document.getElementById("guestPlus").onclick = () => { guestCount.stepUp(); updateGuestButtons(); };
+guestCount.addEventListener("input", updateGuestButtons);
+
+function updateGuestButtons() {
+  guestMinus.disabled = Number(guestCount.value) <= 1;
+}
+
 function resetSelectedDates() {
+  pickingDeparture = false;
   checkIn.value = "";
   checkOut.value = "";
   updateDateSummary();
@@ -517,7 +586,17 @@ function resetSelectedDates() {
 function updateDateSummary() {
   selectedCheckInText.textContent = formatThaiDate(checkIn.value);
   selectedCheckOutText.textContent = formatThaiDate(checkOut.value);
-  selectedNightsText.textContent = `${dateDiffNights(checkIn.value, checkOut.value)} คืน`;
+  const nights = dateDiffNights(checkIn.value, checkOut.value);
+  selectedNightsText.textContent = nights + " คืน";
+  nightMinus.disabled = nights <= 1;
+  nightPlus.disabled = !nights || hasBookedInRange(checkOut.value, addDaysKey(checkOut.value, 1));
+  pickDeparture.disabled = !checkIn.value;
+  pickArrival.setAttribute("aria-pressed", String(!pickingDeparture));
+  pickDeparture.setAttribute("aria-pressed", String(pickingDeparture));
+  document.getElementById("stayHint").textContent = pickingDeparture
+    ? "เลือกวันเช็กเอาต์ หรือกด −/+ ตรงจำนวนคืน"
+    : "เลือกวันเช็กอินจากปฏิทิน";
+  updateGuestButtons();
 }
 
 function renderCalendar() {
@@ -533,6 +612,8 @@ function renderCalendar() {
     year: "numeric"
   });
 
+  // The next arrival can share our checkout day, but no booked night.
+  const limit = pickingDeparture ? [...booked].filter(key => key > checkIn.value).sort()[0] : null;
   const cells = [];
 
   for (let i = 0; i < firstDay.getDay(); i++) {
@@ -557,13 +638,17 @@ function renderCalendar() {
     if (key === checkOut.value) classes.push("selected-end");
     if (inRange) classes.push("in-range");
 
-    const badge = (isBooked || isClosed) ? "จอง" : (isAvailable ? "ว่าง" : "");
+    const selectable = pickingDeparture
+      ? key > checkIn.value && (!limit || key <= limit)
+      : isAvailable;
+    if (selectable && isBooked) classes.push("checkout-only");
+    const badge = selectable && isBooked ? "ออก" : (isBooked || isClosed) ? "จอง" : (isAvailable ? "ว่าง" : "");
 
     cells.push(`
       <button
         type="button"
         class="${classes.join(" ")}"
-        ${isAvailable ? `onclick="selectCalendarDate('${key}')"` : "disabled"}
+        ${selectable ? `onclick="selectCalendarDate('${key}')"` : "disabled"}
       >
         <span class="day-number">${day}</span>
         ${badge ? `<span class="badge">${badge}</span>` : ""}
@@ -575,20 +660,29 @@ function renderCalendar() {
   updateDateSummary();
 }
 
-function selectCalendarDate(dateKey) {
-  const checkoutKey = addDaysKey(dateKey, 1);
-
-  checkIn.value = dateKey;
-  checkOut.value = checkoutKey;
-
-  if (hasBookedInRange(checkIn.value, checkOut.value)) {
-    showToast("วันดังกล่าวไม่ว่าง กรุณาเลือกวันอื่น");
-    checkIn.value = "";
-    checkOut.value = "";
-  } else {
-    showToast(`เลือกเช็กอิน ${formatThaiDate(dateKey)} ระบบตั้งเช็กเอาต์เป็น ${formatThaiDate(checkoutKey)}`);
+function changeDeparture(end) {
+  if (!checkIn.value || end <= checkIn.value) return;
+  if (hasBookedInRange(checkIn.value, end)) {
+    showToast("มีคืนที่ไม่ว่างในช่วงนี้ กรุณาเลือกวันเช็กเอาต์ใหม่");
+    return;
   }
+  checkOut.value = end;
+  pickingDeparture = true;
+  calendarDate = fromDateKey(end);
+  renderCalendar();
+  updateSummary();
+}
 
+function selectCalendarDate(dateKey) {
+  if (pickingDeparture) return changeDeparture(dateKey);
+  const end = addDaysKey(dateKey, 1);
+  if (isPastDate(fromDateKey(dateKey)) || hasBookedInRange(dateKey, end)) {
+    showToast("วันดังกล่าวไม่ว่าง กรุณาเลือกวันอื่น");
+    return;
+  }
+  checkIn.value = dateKey;
+  checkOut.value = end;
+  pickingDeparture = true;
   renderCalendar();
   updateSummary();
 }
@@ -684,9 +778,8 @@ function renderSettings() {
   applyBrandAssets(settings);
   renderAddonChoices();
 
-  bankNameText.textContent = settings.bankName.value || "-";
-  bankAccountNameText.textContent = settings.bankAccountName.value || "-";
-  bankAccountNumberText.textContent = settings.bankAccountNumber.value || "-";
+  // Bank details and QR are filled in by stay.js only after the room is locked.
+  bankNameText.textContent = bankAccountNameText.textContent = bankAccountNumberText.textContent = "";
   if (paymentHelpText) {
     paymentHelpText.innerHTML = formatMultiline(
       settings.paymentNote?.value || "หลังโอนเงิน: กรุณาแนบสลิปการโอนเงินก่อนส่งคำขอจอง หากไม่แนบสลิป ระบบจะไม่ให้ส่งจอง"
@@ -695,9 +788,35 @@ function renderSettings() {
 
   setupHeroLink(pageLinkBtn, settings.pageUrl?.value);
   setupPhoneLink(phoneLinkBtn, settings.heroContent?.contactPhone);
+  setupLineContact(settings.lineQr?.value);
   setupHeroLink(gpsLinkBtn, settings.gpsUrl?.value);
 
   updateSummary();
+}
+
+function setupLineContact(value) {
+  const button = document.getElementById("lineContactBtn");
+  const dialog = document.getElementById("lineContactDialog");
+  const url = String(value || "").trim();
+  button.classList.toggle("hidden", !url);
+  button.onclick = () => {
+    const image = dialog.querySelector("img");
+    image.hidden = false;
+    const hint = dialog.querySelector("p");
+    hint.textContent = "สแกนด้วย LINE หรือบันทึกรูปแล้วเลือกจากอัลบั้มใน LINE";
+    image.onerror = () => {
+      image.hidden = true;
+      hint.textContent = "โหลด QR LINE ไม่สำเร็จ กรุณาลองอีกครั้งหรือติดต่อที่พักทางโทรศัพท์";
+    };
+    image.src = url;
+    dialog.showModal();
+  };
+  dialog.onclick = event => {
+    if (event.target !== dialog) return;
+    const rect = dialog.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right ||
+        event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
+  };
 }
 
 function setupHeroLink(element, url) {
@@ -802,8 +921,8 @@ function setupMobileKeyboardBehavior() {
   updateKeyboardState();
 }
 
-function setupPaymentQr(amount = 0) {
-  const cleanUrl = getPaymentQrImageUrl(settings, amount, 260);
+function setupPaymentQr(amount = 0, lockedDraft = null) {
+  const cleanUrl = lockedDraft ? getPaymentQrImageUrl(settings, amount, 260) : "";
 
   if (!qrPaymentBox || !qrCodeImage) return;
 
@@ -971,7 +1090,6 @@ function updateSummary() {
   addonTotalText.textContent = formatMoney(summary.addonTotal);
   bookingFeeText.textContent = formatMoney(summary.bookingFee);
   grandTotalText.textContent = formatMoney(summary.grandTotal);
-  setupPaymentQr(summary.grandTotal);
 
   summary.addonItems.forEach(item => {
     const qtyText = addonGrid?.querySelector(`[data-addon-qty="${CSS.escape(item.id)}"]`);
@@ -989,6 +1107,7 @@ function generateBookingCode() {
 
 async function buildBookingObject() {
   const summary = getSummary();
+  const locked = stay.draft; // set only while the room is held and waiting for the slip
 
   if (!summary.room || !summary.room.id) {
     throw new Error("ยังไม่มีห้องพักให้จอง");
@@ -998,7 +1117,7 @@ async function buildBookingObject() {
     throw new Error("กรุณาเลือกวันที่เช็กอิน");
   }
 
-  if (hasBookedInRange(checkIn.value, checkOut.value)) {
+  if (!locked && hasBookedInRange(checkIn.value, checkOut.value)) {
     throw new Error("ช่วงวันที่เลือกมีวันที่ไม่ว่าง กรุณาเลือกใหม่");
   }
 
@@ -1017,25 +1136,28 @@ async function buildBookingObject() {
   }
 
   const slipFile = transferSlip.files && transferSlip.files[0];
+  let slipBase64 = "";
 
-  if (!slipFile) {
-    throw new Error("กรุณาแนบสลิปการโอนเงินก่อนส่งจอง");
+  if (locked) {
+    if (!slipFile) {
+      throw new Error("กรุณาแนบสลิปการโอนเงินก่อนส่งจอง");
+    }
+
+    const maxSlipSize = 5 * 1024 * 1024;
+    if (slipFile.size > maxSlipSize) {
+      throw new Error("ไฟล์สลิปต้องไม่เกิน 5MB");
+    }
+
+    const allowedSlip = slipFile.type.startsWith("image/");
+    if (!allowedSlip) {
+      throw new Error("สลิปต้องเป็นไฟล์รูปภาพ JPG, PNG หรือ WEBP");
+    }
+
+    slipBase64 = await fileToBase64(slipFile);
   }
-
-  const maxSlipSize = 5 * 1024 * 1024;
-  if (slipFile.size > maxSlipSize) {
-    throw new Error("ไฟล์สลิปต้องไม่เกิน 5MB");
-  }
-
-  const allowedSlip = slipFile.type.startsWith("image/");
-  if (!allowedSlip) {
-    throw new Error("สลิปต้องเป็นไฟล์รูปภาพ JPG, PNG หรือ WEBP");
-  }
-
-  const slipBase64 = await fileToBase64(slipFile);
 
   return {
-    bookingCode: generateBookingCode(),
+    bookingCode: locked ? locked.bookingCode : generateBookingCode(),
     name,
     phone,
     email,
@@ -1057,13 +1179,13 @@ async function buildBookingObject() {
     grandTotal: summary.grandTotal,
     paymentMethod: "โอนผ่านบัญชีธนาคาร",
     paymentStatus: "รอชำระเงิน",
-    slipFileName: slipFile.name,
-    slipMimeType: slipFile.type,
+    slipFileName: slipFile?.name || "",
+    slipMimeType: slipFile?.type || "",
     slipBase64,
-    bankName: settings.bankName.value || "",
-    bankAccountName: settings.bankAccountName.value || "",
-    bankAccountNumber: settings.bankAccountNumber.value || "",
-    promptpayId: settings.promptPayId?.value || "",
+    bankName: locked?.bankName || "",
+    bankAccountName: locked?.bankAccountName || "",
+    bankAccountNumber: locked?.bankAccountNumber || "",
+    promptpayId: "",
     note: document.getElementById("note").value.trim(),
     status: "รอชำระเงิน"
   };
@@ -1111,13 +1233,20 @@ async function createBooking(event) {
   submitBookingBtn.textContent = "กำลังตรวจข้อมูล...";
 
   try {
-    pendingBooking = await buildBookingObject();
-    renderTicket(pendingBooking);
+    const booking = await buildBookingObject();
+    if (stay.draft) {
+      // Step 2: room is locked, slip attached -> review and send.
+      pendingBooking = booking;
+      renderTicket(pendingBooking);
+    } else {
+      // Step 1: lock the room first; bank details and QR appear only if this succeeds.
+      await stay.start(booking);
+    }
   } catch (error) {
     showToast(error.message || "ข้อมูลไม่ครบถ้วน");
   } finally {
     submitBookingBtn.disabled = false;
-    submitBookingBtn.textContent = "ส่งคำขอจอง";
+    submitBookingBtn.textContent = stay.draft ? "ตรวจสอบและส่งสลิป" : "ดำเนินการชำระเงิน";
   }
 }
 
@@ -1248,12 +1377,14 @@ async function confirmSendBooking() {
     };
 
     confirmSendBookingBtn.textContent = "กำลังจองที่พัก...";
-    const result = await apiRequest({ action: "create", booking: pendingBooking });
+    const sent = pendingBooking; // stay.finish() clears pendingBooking
+    const result = await apiRequest({ action: "create", booking: sent, holdToken: stay.token });
     if (!result.ok) throw new Error(result.message || "ส่งคำขอจองไม่สำเร็จ");
+    stay.finish();
 
     bookings.unshift(result.data || {
-      ...pendingBooking,
-      id: pendingBooking.bookingCode,
+      ...sent,
+      id: sent.bookingCode,
       slipUrl: ""
     });
 
@@ -1263,8 +1394,8 @@ async function confirmSendBooking() {
     }
 
     bookingConfirmModal.classList.add("hidden");
-    showBookingSuccess(pendingBooking.bookingCode);
-    showToast(`ส่งคำจองสำเร็จ เลขรายการจอง ${pendingBooking.bookingCode}`);
+    showBookingSuccess(sent.bookingCode);
+    showToast(`ส่งคำจองสำเร็จ เลขรายการจอง ${sent.bookingCode}`);
 
     bookingForm.reset();
     roomType.value = "";
@@ -1288,6 +1419,15 @@ async function confirmSendBooking() {
   }
 
   if (!failure) return;
+
+  if (failure.code === "HOLD_EXPIRED") {
+    bookingConfirmModal.classList.add("hidden");
+    pendingBooking = null;
+    submissionError.hidden = true;
+    showToast(failure.message);
+    stay.resume();
+    return;
+  }
 
   const conflict = failure.code === "BOOKING_CONFLICT";
   submissionError.textContent = conflict
