@@ -1118,11 +1118,7 @@ async function buildBookingObject() {
   }
 
   if (!locked && hasBookedInRange(checkIn.value, checkOut.value)) {
-<<<<<<< HEAD
     throw Object.assign(new Error("ช่วงวันที่เลือกมีวันที่ไม่ว่าง กรุณาเลือกใหม่"), { code: "ROOM_TAKEN" });
-=======
-    throw new Error("ช่วงวันที่เลือกมีวันที่ไม่ว่าง กรุณาเลือกใหม่");
->>>>>>> 2c82e3641a82686b8eb84dd099e2e35978f67dbf
   }
 
   const name = document.getElementById("guestName").value.trim();
@@ -1257,10 +1253,7 @@ async function createBooking(event) {
   } finally {
     submitBookingBtn.disabled = false;
     submitBookingBtn.textContent = stay.draft ? "ตรวจสอบและส่งสลิป" : "ดำเนินการชำระเงิน";
-<<<<<<< HEAD
     if (modalSubmit) { modalSubmit.disabled = false; modalSubmit.textContent = "ตรวจสอบและส่งสลิป"; }
-=======
->>>>>>> 2c82e3641a82686b8eb84dd099e2e35978f67dbf
   }
 }
 

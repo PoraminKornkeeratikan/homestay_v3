@@ -7,11 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<<<<<<< HEAD
   <link rel="stylesheet" href="style.css?v=hold-3" />
-=======
-  <link rel="stylesheet" href="style.css?v=hold-1" />
->>>>>>> 2c82e3641a82686b8eb84dd099e2e35978f67dbf
   <link rel="icon" href="default-home-logo.svg" type="image/svg+xml" />
   <link rel="shortcut icon" href="default-home-logo.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="default-home-logo.svg" />
@@ -169,81 +165,6 @@
           <div class="addon-grid" id="addonGrid"></div>
         </section>
 
-<<<<<<< HEAD
-=======
-        <section id="stayStatus" class="full hidden" aria-label="สถานะการล็อกห้อง">
-          <strong id="stayTitle"></strong>
-          <time id="stayTimer"></time>
-          <p id="stayDetails"></p>
-          <p id="stayMessage" role="status"></p>
-          <button type="button" id="cancelStay">ยกเลิกการล็อกห้อง</button>
-          <button type="button" id="reportStay" class="hidden">โอนแล้ว แต่แนบสลิปไม่ทัน</button>
-          <button type="button" id="retryStay" class="hidden">ตรวจสอบอีกครั้ง</button>
-        </section>
-        <section class="payment-section full hidden" id="stayPayment">
-          <div class="section-mini-head">
-            <h4>ขั้นตอนการชำระเงิน</h4>
-            <p>โอนเข้าบัญชีที่พัก แล้วแนบสลิป</p>
-          </div>
-
-          <div class="payment-card payment-layout">
-            <div class="payment-bank-list">
-              <div>
-                <span>ธนาคาร</span>
-                <strong id="bankNameText">กำลังโหลด...</strong>
-              </div>
-              <div>
-                <span>ชื่อบัญชี</span>
-                <strong id="bankAccountNameText">กำลังโหลด...</strong>
-              </div>
-              <div class="account-copy-box">
-                <span>เลขบัญชี</span>
-                <div class="copy-account-row">
-                  <strong id="bankAccountNumberText">กำลังโหลด...</strong>
-                  <button type="button" id="copyAccountBtn">คัดลอก</button>
-                </div>
-              </div>
-            </div>
-
-            <div class="payment-qr-box hidden" id="qrPaymentBox">
-              <span>QR-code สำหรับชำระเงิน</span>
-              <img id="qrCodeImage" alt="QR-code ชำระเงิน" />
-              <small id="qrAmountText">ยอดชำระ ฿0</small>
-              <button type="button" id="downloadQrBtn">บันทึก QR-code</button>
-            </div>
-          </div>
-
-          <div class="payment-help" id="paymentHelpText">
-            <b>หลังโอนเงิน:</b> กรุณาแนบสลิปการโอนเงินก่อนส่งคำขอจอง หากไม่แนบสลิป ระบบจะไม่ให้ส่งจอง
-          </div>
-
-          <div class="slip-upload">
-            <label class="slip-dropzone" id="slipDropzone" for="transferSlip">
-              <input type="file" id="transferSlip" accept="image/*" disabled />
-              <div class="slip-icon" id="slipIcon">📎</div>
-              <div class="slip-text">
-                <strong>แนบสลิปการโอนเงิน <b class="required-mark">*</b></strong>
-                <span>กดเลือกไฟล์ หรือลากสลิปมาวางตรงนี้</span>
-                <small>รองรับ JPG, PNG หรือ WEBP ขนาดไม่เกิน 5MB</small>
-              </div>
-              <div class="slip-pill" id="slipFileName">ยังไม่ได้เลือกไฟล์</div>
-            </label>
-
-            <div class="slip-preview hidden" id="slipPreview">
-              <div class="slip-preview-thumb" id="slipPreviewThumb">
-                <img id="slipPreviewImage" alt="ตัวอย่างสลิป" />
-                <span id="slipPdfIcon">PDF</span>
-              </div>
-              <div class="slip-preview-info">
-                <b id="slipPreviewName">-</b>
-                <span id="slipPreviewSize">-</span>
-              </div>
-              <button type="button" id="clearSlipBtn">เปลี่ยนไฟล์</button>
-            </div>
-          </div>
-        </section>
-
->>>>>>> 2c82e3641a82686b8eb84dd099e2e35978f67dbf
         <div class="field full">
           <label>หมายเหตุการเข้าพัก</label>
           <textarea id="note" rows="3" placeholder="เช่น ขอห้องชั้นล่าง / เข้าพักดึก"></textarea>
@@ -261,7 +182,6 @@
       </form>
     </section>
   </main>
-<<<<<<< HEAD
   <div class="modal-overlay stay-overlay hidden" id="stayModal" role="dialog" aria-modal="true" aria-labelledby="stayTitle">
     <div class="modal-card stay-card">
       <div class="stay-hero">
@@ -350,8 +270,6 @@
     </div>
   </div>
 
-=======
->>>>>>> 2c82e3641a82686b8eb84dd099e2e35978f67dbf
   <dialog id="lineContactDialog" aria-labelledby="lineContactTitle">
     <h3 id="lineContactTitle">ติดต่อที่พักผ่าน LINE</h3>
     <img alt="QR LINE ของที่พัก" />
@@ -444,11 +362,7 @@
 
   <script src="app-config.js"></script>
   <script src="api.js?v=hold-1"></script>
-<<<<<<< HEAD
   <script src="stay.js?v=hold-3"></script>
-=======
-  <script src="stay.js?v=hold-1"></script>
->>>>>>> 2c82e3641a82686b8eb84dd099e2e35978f67dbf
   <script src="customer.js?v=hold-1"></script>
 </body>
 </html>

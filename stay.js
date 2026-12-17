@@ -3,10 +3,7 @@ const stay = (() => {
   const el = id => document.getElementById(id);
   const panel = el("stayStatus"), payment = el("stayPayment"), timer = el("stayTimer");
   const cancel = el("cancelStay"), report = el("reportStay"), retry = el("retryStay");
-<<<<<<< HEAD
   const modal = el("stayModal"), modalSubmit = el("staySubmit"), rows = el("stayRows"), photo = el("stayRoomPhoto");
-=======
->>>>>>> 2c82e3641a82686b8eb84dd099e2e35978f67dbf
   const key = "aod:stay:" + getCurrentHomestaySlug();
   let home, token, draft, deadline, wallDeadline, state = "idle", busy = false;
   let slots = [], refreshId = 0;
@@ -15,7 +12,6 @@ const stay = (() => {
     p_action: action, p_token: token, p_data: data
   });
 
-<<<<<<< HEAD
   function line(label, value, className) {
     const term = document.createElement("dt"), desc = document.createElement("dd");
     term.textContent = label;
@@ -75,9 +71,6 @@ const stay = (() => {
 
   function display(mode, message = "") {
     if (mode !== state) document.querySelector(".stay-confirm")?.close("no");
-=======
-  function display(mode, message = "") {
->>>>>>> 2c82e3641a82686b8eb84dd099e2e35978f67dbf
     state = mode;
     const locked = mode !== "idle";
     const paying = mode === "held";
@@ -91,14 +84,10 @@ const stay = (() => {
     visible(cancel, ["held","expired","review","resolved"].includes(mode));
     visible(report, mode === "expired");
     visible(retry, mode === "unknown");
-<<<<<<< HEAD
     visible(modal, locked);
     document.documentElement.classList.toggle("stay-open", locked);
     visible(modalSubmit, paying);
     visible(submitBookingBtn, !locked);
-=======
-    visible(submitBookingBtn, !locked || paying);
->>>>>>> 2c82e3641a82686b8eb84dd099e2e35978f67dbf
     visible(timer, paying);
     transferSlip.disabled = !paying;
     transferSlip.required = paying;
@@ -110,14 +99,8 @@ const stay = (() => {
       unknown:"กำลังตรวจสอบสถานะการล็อกห้อง"
     })[mode] || "";
     el("stayMessage").textContent = message;
-<<<<<<< HEAD
     el("stayDetails").textContent = draft ? "เลขรายการจอง " + draft.bookingCode : "";
     renderDetails();
-=======
-    el("stayDetails").textContent = draft ?
-      draft.bookingCode + " · " + draft.roomName + " · " + formatThaiDate(draft.checkIn) + " – " +
-      formatThaiDate(draft.checkOut) + " · " + draft.nights + " คืน · " + draft.guestCount + " คน · " + formatMoney(draft.grandTotal) : "";
->>>>>>> 2c82e3641a82686b8eb84dd099e2e35978f67dbf
     if (!paying) {
       bankNameText.textContent = bankAccountNameText.textContent = bankAccountNumberText.textContent = "";
       qrCodeImage?.removeAttribute("src");
@@ -196,11 +179,7 @@ const stay = (() => {
   async function request(action, data) {
     if (busy) return;
     busy = true;
-<<<<<<< HEAD
     cancel.disabled = report.disabled = retry.disabled = submitBookingBtn.disabled = modalSubmit.disabled = true;
-=======
-    cancel.disabled = report.disabled = retry.disabled = submitBookingBtn.disabled = true;
->>>>>>> 2c82e3641a82686b8eb84dd099e2e35978f67dbf
     const started = performance.now();
     try {
       const result = await rpc(action,data);
@@ -209,13 +188,7 @@ const stay = (() => {
     } catch (error) {
       if (action === "start" && error.code === "BOOKING_CONFLICT") {
         finish();
-<<<<<<< HEAD
         showRoomTaken({ roomName: data?.room_name, checkIn: data?.check_in, checkOut: data?.check_out });
-=======
-        resetSelectedDates();
-        updateSummary();
-        showToast("ห้องนี้มีผู้จองหรือกำลังชำระเงิน กรุณาเลือกวันอื่น");
->>>>>>> 2c82e3641a82686b8eb84dd099e2e35978f67dbf
       } else {
         display("unknown","ยังไม่ยืนยันสถานะ กรุณาอย่าโอนเงิน • " + error.message);
         bookingPanel.classList.remove("hidden");
@@ -223,11 +196,7 @@ const stay = (() => {
       }
     } finally {
       busy = false;
-<<<<<<< HEAD
       cancel.disabled = report.disabled = retry.disabled = submitBookingBtn.disabled = modalSubmit.disabled = false;
-=======
-      cancel.disabled = report.disabled = retry.disabled = submitBookingBtn.disabled = false;
->>>>>>> 2c82e3641a82686b8eb84dd099e2e35978f67dbf
     }
   }
 
@@ -262,25 +231,15 @@ const stay = (() => {
 
   cancel.onclick = async () => {
     if (state === "held") {
-<<<<<<< HEAD
       if (!await ask("ยกเลิกการล็อกห้อง?", "ห้องจะถูกปล่อยให้ผู้อื่นจองได้ หากโอนเงินแล้วอย่ายกเลิก", "ยืนยันยกเลิก") || state !== "held") return;
       await request("cancel");
     } else {
       if (state === "expired" && !await ask("ออกจากรายการนี้?", "หากโอนเงินแล้ว ให้กดแจ้งยอดก่อนออก", "ยืนยันออก")) return;
-=======
-      if (!confirm("ยกเลิกและปล่อยห้องให้ผู้อื่นจองหรือไม่? หากโอนแล้วอย่ายกเลิก")) return;
-      await request("cancel");
-    } else {
-      if (state === "expired" && !confirm("หากโอนแล้ว ให้กดแจ้งยอดก่อนออก ยืนยันว่าต้องการออกจากรายการนี้หรือไม่?")) return;
->>>>>>> 2c82e3641a82686b8eb84dd099e2e35978f67dbf
       finish();
     }
     if (!token) { resetSelectedDates(); updateSummary(); renderCalendar(); }
   };
-<<<<<<< HEAD
   modalSubmit.onclick = () => bookingForm.requestSubmit();
-=======
->>>>>>> 2c82e3641a82686b8eb84dd099e2e35978f67dbf
   report.onclick = () => request("report");
   retry.onclick = () => request("resume");
 
