@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=occupancy-colors-2" />
+  <link rel="stylesheet" href="style.css?v=hold-1" />
   <link rel="icon" href="default-home-logo.svg" type="image/svg+xml" />
   <link rel="shortcut icon" href="default-home-logo.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="default-home-logo.svg" />
@@ -640,6 +640,11 @@
       overflow: auto;
       overscroll-behavior: contain;
     }
+    #toast { z-index: 10001; max-width: 92vw; overflow-wrap: anywhere; }
+    .room-save-status { color: #ad2323; overflow-wrap: anywhere; font-size: 14px; }
+    .room-save-status:empty { display: none; }
+    .save-room-btn:disabled { cursor: wait; opacity: .75; }
+
     #roomListPanel.visible {
       position: fixed;
       inset: 0;
@@ -1167,7 +1172,7 @@
               <label>บริการเสริม</label>
               <div class="setting-addon-list" id="settingAddonList"></div>
               <button type="button" class="secondary-btn setting-addon-add" id="addSettingAddonBtn">เพิ่มบริการเสริม</button>
-              <small class="input-hint">เพิ่ม/ลบรายการและกำหนดราคาได้ รายการที่เปิดใช้จะแสดงให้ลูกค้าเลือกตอนจอง</small>
+              <small class="input-hint">ลากที่จับ ⠿ ขึ้นลงเพื่อจัดลำดับ แล้วกดบันทึกตั้งค่าเพจ ลูกค้าจะเห็นเฉพาะรายการที่เปิดใช้ตามลำดับนี้</small>
             </div>
             <div class="field full settings-subhead">
               <h5>ตั้งค่าบัญชี</h5>
@@ -1195,8 +1200,15 @@
             </div>
             <div class="field">
               <label for="settingLineQr">รูป QR LINE สำหรับติดต่อที่พัก</label>
-              <input type="file" id="settingLineQr" accept="image/png,image/jpeg,image/webp" />
-              <img id="settingLineQrPreview" alt="QR LINE ที่บันทึกไว้" width="160" hidden />
+              <label class="page-media" for="settingLineQr">
+                <input type="file" id="settingLineQr" accept="image/png,image/jpeg,image/webp" />
+                <span class="media-frame"><img class="hidden" alt="ตัวอย่างQR LINE" /><span aria-hidden="true">＋</span></span>
+                <span class="media-info">
+                  <strong>เลือกรูป</strong>
+                  <span class="media-name"></span>
+                  <small>JPG, PNG, WEBP · ไม่เกิน 2 MB</small>
+                </span>
+              </label>
             </div>
             <div class="field">
               <label>เบอร์โทรติดต่อที่พัก</label>
@@ -1212,15 +1224,15 @@
             </div>
             <div class="field full">
               <label>โลโก้เว็บไซต์</label>
-              <div class="room-image-choice">
-                <label class="image-upload-box" for="settingLogoFileInput">
-                  <input type="file" id="settingLogoFileInput" accept="image/*" />
-                  <strong>อัปโหลดโลโก้</strong>
-                  <span id="settingLogoFileName">ยังไม่ได้เลือกไฟล์</span>
-                  <small>รองรับ JPG, PNG, WEBP ขนาดไม่เกิน 2MB</small>
-                  <img class="upload-preview hidden" id="settingLogoPreview" alt="ตัวอย่างโลโก้" />
-                </label>
-              </div>
+              <label class="page-media" for="settingLogoFileInput">
+                <input type="file" id="settingLogoFileInput" accept="image/png,image/jpeg,image/webp" />
+                <span class="media-frame"><img class="hidden" alt="ตัวอย่างโลโก้เว็บไซต์" /><span aria-hidden="true">＋</span></span>
+                <span class="media-info">
+                  <strong>เลือกรูป</strong>
+                  <span class="media-name"></span>
+                  <small>JPG, PNG, WEBP · ไม่เกิน 2 MB</small>
+                </span>
+              </label>
               <small class="input-hint">โลโก้นี้จะใช้กับหน้า Index, Customer, Owner, Admin และ icon บนแท็บเว็บ</small>
             </div>
             <div class="field full">
@@ -1230,6 +1242,11 @@
             <div class="field full">
               <label>หมายเหตุการชำระเงิน</label>
               <textarea id="settingPaymentNote" rows="4" placeholder="เช่น โอนแล้วส่งสลิปในระบบนี้ หรือแจ้งเวลาที่ต้องการให้ตรวจสอบ"></textarea>
+            </div>
+            <div class="field">
+              <label for="settingHoldMinutes">เวลาล็อกห้องระหว่างชำระเงิน (นาที)</label>
+              <input type="number" id="settingHoldMinutes" min="1" max="120" step="1" value="5" inputmode="numeric" />
+              <small class="input-hint">ลูกค้าจะเห็นเลขบัญชี/QR หลังล็อกห้องสำเร็จ ค่าเริ่มต้น 5 นาที (1–120)</small>
             </div>
             <div class="field full owner-password-setting">
               <label>ตั้งรหัสผ่านเข้าสู่ระบบ</label>
@@ -1257,8 +1274,15 @@
             </div>
             <div class="field full">
               <label>Page text image</label>
-              <input type="file" id="settingHeroTextImageFile" accept="image/*" />
-              <small class="input-hint" id="settingHeroTextImageName">ยังไม่ได้เลือกรูป</small>
+              <label class="page-media wide" for="settingHeroTextImageFile">
+                <input type="file" id="settingHeroTextImageFile" accept="image/png,image/jpeg,image/webp" />
+                <span class="media-frame"><img class="hidden" alt="ตัวอย่างภาพพื้นหลังข้อความ" /><span aria-hidden="true">＋</span></span>
+                <span class="media-info">
+                  <strong>เลือกรูป</strong>
+                  <span class="media-name"></span>
+                  <small>JPG, PNG, WEBP · ไม่เกิน 5 MB</small>
+                </span>
+              </label>
             </div>
             <div class="field">
               <label>Page card p</label>
@@ -1274,8 +1298,15 @@
             </div>
             <div class="field full">
               <label>Page card image</label>
-              <input type="file" id="settingHeroCardImageFile" accept="image/*" />
-              <small class="input-hint" id="settingHeroCardImageName">ยังไม่ได้เลือกรูป</small>
+              <label class="page-media wide" for="settingHeroCardImageFile">
+                <input type="file" id="settingHeroCardImageFile" accept="image/png,image/jpeg,image/webp" />
+                <span class="media-frame"><img class="hidden" alt="ตัวอย่างภาพการ์ดที่พัก" /><span aria-hidden="true">＋</span></span>
+                <span class="media-info">
+                  <strong>เลือกรูป</strong>
+                  <span class="media-name"></span>
+                  <small>JPG, PNG, WEBP · ไม่เกิน 5 MB</small>
+                </span>
+              </label>
             </div>
             <button type="submit">Save account and hero settings</button>
           </form>
@@ -1312,7 +1343,7 @@
                   <input type="file" id="roomImageFileInput" accept="image/jpeg,image/png,image/webp" multiple />
                   <strong>อัปโหลดรูปภาพ</strong>
                   <span id="roomImageFileName">ยังไม่ได้เลือกไฟล์</span>
-                  <small>รองรับ JPG, PNG, WEBP เลือกได้สูงสุด 5 รูป รูปละไม่เกิน 5MB</small>
+                  <small>รองรับ JPG, PNG, WEBP เลือกได้สูงสุด 10 รูป รูปละไม่เกิน 25 MB ระบบจะย่อรูปที่เกิน 5 MB ให้อัตโนมัติ</small>
                   <img class="upload-preview hidden" id="roomImagePreview" alt="ตัวอย่างรูปห้องพัก" />
                 </label>
               </div>
@@ -1502,8 +1533,8 @@
   </div>
 
   <script src="app-config.js"></script>
-  <script src="api.js?v=homestay-rooms-links"></script>
-  <script src="owner.js?v=occupancy-colors-2"></script>
+  <script src="api.js?v=hold-1"></script>
+  <script src="owner.js?v=hold-1"></script>
   <script>
     // ===== HAMBURGER =====
     function toggleHamburger() {

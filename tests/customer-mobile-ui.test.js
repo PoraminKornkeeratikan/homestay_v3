@@ -45,6 +45,7 @@ test("a rejected duplicate closes loading before opening the conflict notice", a
       if (action === "create") throw Object.assign(new Error("duplicate"), { code: "BOOKING_CONFLICT" });
       return { ok: true, data: [] };
     },
+    stay: { token: "hold-token", finish() {}, resume() {} },
     resetSelectedDates() {},
     updateSummary() {},
     renderCalendar() {},
@@ -55,6 +56,29 @@ test("a rejected duplicate closes loading before opening the conflict notice", a
   assert.deepEqual(events, ["loading", "loaded", "notice"]);
   assert.match(elements.bookingSubmissionError.textContent, /มีผู้จองห้องนี้ไปแล้ว/);
   assert.equal(elements.bookingConflictLineQr.src, "https://example.com/line.png");
+  assert.equal(context.pendingBooking, null);
+});
+
+test("an expired hold returns to the hold panel instead of the conflict notice", async () => {
+  const events = [];
+  const elements = { bookingSubmissionError: {}, bookingConflictDialog: { showModal: () => events.push("notice") } };
+  const context = {
+    document: { getElementById: id => elements[id] },
+    pendingBooking: { bookingCode: "GS1" },
+    settings: {},
+    confirmSendBookingBtn: {},
+    bookingConfirmModal: { classList: { add: () => events.push("modal-closed") } },
+    showLoadingPopup() {}, hideLoadingPopup() {}, showToast() {},
+    apiRequest: async ({ holdToken }) => {
+      events.push("token:" + holdToken);
+      throw Object.assign(new Error("หมดเวลาล็อกห้องแล้ว"), { code: "HOLD_EXPIRED" });
+    },
+    stay: { token: "tok", finish: () => events.push("finished"), resume: () => events.push("resume") },
+    console: { error() {} }
+  };
+  const source = customerSection(customerJs, "async function confirmSendBooking()", "function normalizeHistoryText");
+  await vm.runInNewContext(source + "\nconfirmSendBooking()", context);
+  assert.deepEqual(events, ["token:tok", "modal-closed", "resume"]);
   assert.equal(context.pendingBooking, null);
 });
 

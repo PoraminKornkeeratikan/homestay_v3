@@ -1,0 +1,45 @@
+// Run only against a disposable, empty PostgreSQL instance.
+const {Pool}=require('pg');
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const db=new Pool({host:'127.0.0.1',port:55493,user:'postgres',database:'postgres'});
+async function run(){
+ const schema=fs.readFileSync('supabase_schema.sql','utf8');
+ await db.query('create role anon; create role authenticated; create schema storage; create table storage.objects(bucket_id text,name text);');
+ await db.query(schema.slice(schema.indexOf('-- ===== Utility'),schema.indexOf('create table if not exists public.profiles'))+schema.slice(schema.indexOf('-- ===== Settings'),schema.indexOf('create trigger set_bookings_updated_at')));
+ await db.query(fs.readFileSync('supabase_booking_hold_migration.sql','utf8'));
+ const home=crypto.randomUUID(), room=crypto.randomUUID(), a=crypto.randomUUID(), b=crypto.randomUUID();
+ await db.query("insert into homestays(id,name,slug) values($1,'Test','test')",[home]);
+ await db.query("insert into homestay_settings(homestay_id,extra_addons) values($1,$2)",[home,JSON.stringify([{id:'mookata',price:490,name:'BBQ'}])]);
+ await db.query("insert into rooms(id,homestay_id,name,price) values($1,$2,'A',1000)",[room,home]);
+ const draft={room_id:room,check_in:'2099-01-01',check_out:'2099-01-03',guest_name:'test',guest_phone:'0800000000',guest_count:2,grand_total:2510,addon_items:[{id:'mookata',price:490,qty:1}]};
+ const rpc=async(t,op,data={})=>(await db.query('select stay_hold($1,$2,$3,$4) as result',[home,t,op,data])).rows[0].result;
+ const results=await Promise.allSettled([rpc(a,'start',draft),rpc(b,'start',draft)]);
+ assert.equal(results.filter(x=>x.status==='fulfilled').length,1,JSON.stringify(results));
+ const [win,lose]=results[0].value?[a,b]:[b,a];
+ assert.equal(results.find(x=>x.reason).reason.code,'23P01');
+ const resumed=await rpc(win,'resume');
+ assert.equal(resumed.expires,(await rpc(win,'start',draft)).expires);
+ assert.equal(resumed.draft.addon_total,490);
+ await assert.rejects(db.query("insert into bookings(homestay_id,room_id,guest_name,guest_phone,room_name,booking_code,check_in,check_out) values($1,$2,'X','0','A','legacy','2099-01-02','2099-01-04')",[home,room]),{code:'23P01'});
+ await rpc(lose,'start',{...draft,check_in:'2099-01-03',check_out:'2099-01-05'});
+ await rpc(lose,'cancel');
+ await db.query("update booking_private.holds set expires=now()-interval '1 second' where token=$1",[win]);
+ assert.equal((await rpc(win,'submit')).state,'expired');
+ const next=crypto.randomUUID();
+ const hold=await rpc(next,'start',draft);
+ assert.equal((await rpc(win,'report')).state,'review');
+ const path='test/bookings/'+hold.draft.booking_code+'/test.png';
+ await assert.rejects(rpc(next,'submit',{path}));
+ await db.query("insert into storage.objects values('payment-slips',$1)",[path]);
+ const paid=await rpc(next,'submit',{path});
+ assert.equal(paid.fresh,true);
+ assert.equal((await rpc(next,'submit',{path})).fresh,false);
+ await assert.rejects(rpc(crypto.randomUUID(),'start',draft),{code:'23P01'});
+ const review=async(ref,action)=>(await db.query("select stay_reviews($1,'1234',$2,$3) as data",[home,ref,action])).rows[0].data;
+ const [{ref}]=await review();
+ await assert.rejects(review(ref,{action:'rebook',arrival:'2099-01-01',room}),{code:'23P01'});
+ await review(ref,{action:'rebook',arrival:'2099-01-03',room});
+ assert.equal((await db.query('select stay_availability($1) as list',[home])).rows[0].list.length,2);
+ console.log('PASS: concurrent lock, legacy guard, retry, checkout boundary, cancellation, expiry, slip, late review and reassignment');
+}
+run().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>db.end());

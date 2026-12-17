@@ -1,3 +1,4 @@
+const ROOM_PHOTO_LIMIT = 10;
 const LOCAL_BOOKING_KEY = "greenstay_bookings_backup_v3";
 const LOCAL_ROOMS_KEY = "greenstay_rooms_backup_v3";
 const LOCAL_SETTINGS_KEY = "greenstay_settings_backup_v3";
@@ -126,7 +127,7 @@ async function supabaseRequest(path, options = {}) {
   const data = text ? JSON.parse(text) : null;
 
   if (!response.ok) {
-    if (data?.code === "23P01" && path.split("?")[0] === "bookings") {
+    if (data?.code === "23P01") {
       throw Object.assign(new Error("ที่พักนี้ถูกจองแล้วในช่วงวันที่เลือก"), { code: "BOOKING_CONFLICT" });
     }
     const message = data?.message || data?.details || response.statusText || "Supabase request failed";
@@ -240,6 +241,7 @@ function settingObjectFromRow(row = {}) {
   return normalizeSettings({
     siteName: { label: "ชื่อเว็บไซต์", value: row.site_name || DEFAULT_SETTINGS.siteName.value },
     logoUrl: { label: "โลโก้", value: row.logo_url || DEFAULT_SETTINGS.logoUrl.value },
+    holdMinutes: Number(row.hold_minutes || 5),
     lineQr: { value: row.line_qr_url || "" },
     mookata: { label: "หมูกระทะ", price: Number(row.mookata_price || 0) },
     extraBed: { label: "เตียงเสริม", price: Number(row.extra_bed_price || 0) },
@@ -269,6 +271,7 @@ function settingObjectFromRow(row = {}) {
 function settingsRowFromObject(settings = {}, homestayId) {
   return {
     homestay_id: homestayId,
+    ...(settings.holdMinutes ? { hold_minutes: Math.min(120, Math.max(1, Math.round(Number(settings.holdMinutes)) || 5)) } : {}),
     site_name: settings.siteName?.value || DEFAULT_SETTINGS.siteName.value,
     logo_url: settings.logoUrl?.value || DEFAULT_SETTINGS.logoUrl.value,
     ...(settings.lineQr?.value ? { line_qr_url: settings.lineQr.value } : {}),
@@ -289,7 +292,7 @@ function settingsRowFromObject(settings = {}, homestayId) {
 }
 
 async function upsertSettingsRow(settingsRow) {
-  const optionalColumns = ["credit_per_booking", "hero_content"];
+  const optionalColumns = ["credit_per_booking", "hero_content", "hold_minutes"];
   let row = { ...settingsRow };
 
   for (let attempt = 0; attempt <= optionalColumns.length; attempt += 1) {
@@ -346,6 +349,7 @@ function roomRowFromObject(room = {}, homestayId) {
 function bookingObjectFromRow(row = {}) {
   return {
     id: row.id,
+    updatedAt: row.updated_at,
     bookingCode: row.booking_code,
     name: row.guest_name,
     phone: row.guest_phone,
@@ -383,6 +387,30 @@ function bookingObjectFromRow(row = {}) {
     note: row.note || "",
     status: row.status || "",
     createdAt: row.created_at || ""
+  };
+}
+
+function bookingAddonUpdate(booking, items) {
+  if (/ยกเลิก|cancel/i.test([booking.status, booking.paymentStatus].join(" "))) {
+    throw new Error("รายการนี้ถูกยกเลิกแล้ว");
+  }
+  const money = value => Math.round(value * 100) / 100;
+  const addonItems = items.map(({ id, name, unit, qty, price }) => {
+    if (!Number.isSafeInteger(qty) || qty < 0 || !Number.isFinite(price) || price < 0) {
+      throw new Error("กรุณาระบุจำนวนเต็มตั้งแต่ 0 ขึ้นไป");
+    }
+    return { id, name, unit, qty, price, total: money(qty * price) };
+  }).filter(item => item.qty > 0);
+  const addonTotal = money(addonItems.reduce((sum, item) => sum + item.total, 0));
+  const base = booking.grandTotal ?? booking.total ?? (Number(booking.roomTotal) + Number(booking.bookingFee || 0) + Number(booking.addonTotal || 0));
+  const grandTotal = money(Number(base) - Number(booking.addonTotal || 0) + addonTotal);
+  if (!Number.isFinite(grandTotal) || grandTotal < 0) throw new Error("ตรวจสอบยอดเดิมของรายการจอง");
+  const food = addonItems.find(item => item.id === "mookata");
+  const bed = addonItems.find(item => item.id === "extra_bed");
+  return {
+    addonItems, addonTotal, grandTotal,
+    mookataQty: food?.qty || 0, mookataPrice: food?.price ?? booking.mookataPrice ?? 0,
+    extraBedQty: bed?.qty || 0, extraBedPrice: bed?.price ?? booking.extraBedPrice ?? 0
   };
 }
 
@@ -845,7 +873,7 @@ function applyHeroContent(settings = {}) {
     setHeroBackground(
       heroText,
       hero.textImage,
-      "linear-gradient(135deg, rgba(255,255,255,0.95), rgba(232,246,239,0.86))"
+      "var(--hero-text-overlay)"
     );
     hideLegacyImage(".hero-text .hero-text-image");
   }
@@ -956,7 +984,7 @@ function uploadsToImageUrls(uploads = []) {
   return (Array.isArray(uploads) ? uploads : [])
     .filter(upload => upload && upload.mimeType && upload.base64)
     .map(upload => `data:${upload.mimeType};base64,${upload.base64}`)
-    .slice(0, 5);
+    .slice(0, ROOM_PHOTO_LIMIT);
 }
 
 function safeStorageName(value) {
@@ -1086,7 +1114,7 @@ async function uploadRoomImagesToStorage(room = {}, homestaySlug, roomId) {
 
   const validUploads = uploads
     .filter(upload => upload?.base64 && upload?.mimeType)
-    .slice(0, 5);
+    .slice(0, ROOM_PHOTO_LIMIT);
 
   if (!validUploads.length) return null;
 
@@ -1185,6 +1213,13 @@ function queueBookingEmailConfirmation(booking = {}, homestay = {}) {
   });
 }
 
+function mergeRoomPhotos(room, uploads) {
+  const existing = room.galleryImages || [];
+  const images = room.appendPhotos ? [...existing, ...uploads] : [...uploads, ...existing];
+  if (images.length > ROOM_PHOTO_LIMIT) throw new Error("เลือกได้สูงสุด 10 รูปต่อห้อง");
+  return { image: images[0], galleryImages: images };
+}
+
 function normalizeGalleryImages(room = {}) {
   const images = [];
   const addImage = value => {
@@ -1205,7 +1240,7 @@ function normalizeGalleryImages(room = {}) {
     }
   }
 
-  return images.slice(0, 5);
+  return images.slice(0, ROOM_PHOTO_LIMIT);
 }
 
 function getPaymentQrImageUrl(settings = {}, amount = 0, size = 260) {
@@ -1215,6 +1250,12 @@ function getPaymentQrImageUrl(settings = {}, amount = 0, size = 260) {
   if (!payload) return "";
 
   return `https://api.qrserver.com/v1/create-qr-code/?size=${qrSize}x${qrSize}&margin=10&data=${encodeURIComponent(payload)}`;
+}
+
+async function stayRpc(name, home, args = {}) {
+  return supabaseRequest("rpc/" + name, {
+    method: "POST", body: JSON.stringify({p_home: home, ...args})
+  });
 }
 
 async function apiRequest(payload) {
@@ -1501,7 +1542,7 @@ async function supabaseApiRequest(payload) {
   if (action === "updateRoom") {
     const uploadedImages = await uploadRoomImagesToStorage(payload.room || {}, homestay.slug, payload.id);
     const roomPayload = uploadedImages
-      ? { ...(payload.room || {}), image: uploadedImages[0], galleryImages: uploadedImages }
+      ? { ...(payload.room || {}), ...mergeRoomPhotos(payload.room, uploadedImages) }
       : (payload.room || {});
     const row = roomRowFromObject(roomPayload);
     const rows = await supabaseRequest(`rooms?id=eq.${payload.id}&homestay_id=eq.${homestayId}`, {
@@ -1517,7 +1558,8 @@ async function supabaseApiRequest(payload) {
         body: JSON.stringify(row)
       });
     });
-    return { ok: true, data: rows?.[0] ? roomObjectFromRow(rows[0]) : null, mode: "supabase" };
+    if (!rows?.[0]) throw new Error("ไม่พบห้องที่อัปเดตได้ กรุณาตรวจสอบสิทธิ์และโหลดรายการห้องอีกครั้ง");
+    return { ok: true, data: roomObjectFromRow(rows[0]), mode: "supabase" };
   }
 
   if (action === "deleteRoom") {
@@ -1529,23 +1571,38 @@ async function supabaseApiRequest(payload) {
   }
 
   if (action === "create") {
-    const slipUrl = await uploadSlipToStorage(payload.booking || {}, homestay.slug);
-    const row = bookingRowFromObject({ ...(payload.booking || {}), slipUrl }, homestayId);
-    const rows = await supabaseRequest("bookings", {
-      method: "POST",
-      headers: { Prefer: "return=representation" },
-      body: JSON.stringify(row)
+    if (!payload.holdToken) throw new Error("กรุณาล็อกห้องก่อนชำระเงิน");
+    const slip = payload.booking;
+    const path = await uploadSlipToStorage(slip, homestay.slug);
+    const result = await stayRpc("stay_hold", homestayId, {
+      p_token: payload.holdToken, p_action: "submit",
+      p_data: {path, name: slip.slipFileName, type: slip.slipMimeType}
     });
+    if (result.state !== "submitted") throw Object.assign(new Error("หมดเวลาล็อกห้องแล้ว กรุณาแจ้งยอดโอน"), {code:"HOLD_EXPIRED"});
+    const booking = bookingObjectFromRow({...result.draft, id: result.id, status:"รอยืนยัน", payment_status:"รอตรวจสอบ", slip_url:path});
+    if (result.fresh) {
+      try { queueLineBookingNotification(await signBookingSlipUrls(booking), homestay); }
+      catch { queueLineBookingNotification({...booking, slipUrl:""}, homestay); }
+    }
+    return {ok:true, data:booking, mode:"supabase"};
+  }
 
-    // ไม่ตัดเครดิตตอนจอง — รอผลตรวจสลิปก่อน
-    // ปิดการตรวจสลิปอัตโนมัติชั่วคราว
-    // if (rows?.[0]?.id && slipUrl && String(row.slip_verify_status || "not_checked") === "not_checked") {
-    //   queueSlipVerification(rows[0].id, homestay.slug);
-    // }
-
-    const booking = rows?.[0] ? await signBookingSlipUrls(bookingObjectFromRow(rows[0])) : null;
-    if (booking) queueLineBookingNotification(booking, homestay);
-    return { ok: true, data: booking, mode: "supabase" };
+  if (action === "updateBookingAddons") {
+    const { booking, items } = payload;
+    if (!booking.updatedAt) throw new Error("กรุณาโหลดรายการจองใหม่ก่อนแก้ไข");
+    const next = bookingAddonUpdate(booking, items);
+    const path = `bookings?id=eq.${encodeURIComponent(booking.id)}&homestay_id=eq.${homestayId}&updated_at=eq.${encodeURIComponent(booking.updatedAt)}`;
+    const rows = await supabaseRequest(path, {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({
+        addon_items: next.addonItems, addon_total: next.addonTotal, grand_total: next.grandTotal,
+        mookata_qty: next.mookataQty, mookata_price: next.mookataPrice,
+        extra_bed_qty: next.extraBedQty, extra_bed_price: next.extraBedPrice
+      })
+    });
+    if (!rows?.length) throw new Error("ข้อมูลเปลี่ยนไปหรือบันทึกไม่ได้ กรุณาปิดแล้วโหลดรายการใหม่");
+    return { ok: true, data: bookingObjectFromRow(rows[0]), mode: "supabase" };
   }
 
   if (action === "updateStatus") {
@@ -1884,8 +1941,10 @@ async function localApiRequest(payload) {
       delete nextRoom.image;
     }
 
+    if (payloadRoom.imageUpload && payloadRoom.galleryImages) nextRoom.galleryImages = normalizeGalleryImages(nextRoom);
     if (payloadRoom.galleryImageUploads) {
-      nextRoom.galleryImages = uploadsToImageUrls(payloadRoom.galleryImageUploads);
+      Object.assign(nextRoom, mergeRoomPhotos(payloadRoom, uploadsToImageUrls(payloadRoom.galleryImageUploads)));
+      delete nextRoom.appendPhotos;
       nextRoom.galleryImageUploads = undefined;
       if (!nextRoom.image && nextRoom.galleryImages.length) nextRoom.image = nextRoom.galleryImages[0];
     }
@@ -1913,6 +1972,14 @@ async function localApiRequest(payload) {
     queueLineBookingNotification(booking, localHomestay);
     queueBookingEmailConfirmation(booking, localHomestay);
     return { ok: true, data: booking, mode: "local" };
+  }
+
+  if (payload.action === "updateBookingAddons") {
+    const current = bookings.find(item => String(item.id) === String(payload.booking.id));
+    if (!current || current.updatedAt !== payload.booking.updatedAt) throw new Error("กรุณาโหลดรายการจองใหม่");
+    Object.assign(current, bookingAddonUpdate(current, payload.items), {updatedAt: new Date().toISOString()});
+    localSaveBookings(bookings);
+    return { ok: true, data: current, mode: "local" };
   }
 
   if (payload.action === "updateStatus") {
